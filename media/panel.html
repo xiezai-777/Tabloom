@@ -9,28 +9,21 @@
 </head>
 <body>
 <main>
-<header>
-<h1>Tabloom</h1>
-<nav aria-label="配置页面">
-<button id="connectionsTab" aria-pressed="true" aria-controls="connections">模型连接</button>
-<button id="prefsTab" aria-pressed="false" aria-controls="preferences">补全偏好</button>
-<button id="smartTab" aria-pressed="false" aria-controls="smart">智能补全</button>
-</nav>
-</header>
-<div class="layout" id="connections">
 <aside>
+<h1><i data-i="mark"></i>Tabloom</h1>
+<nav aria-label="配置页面">
+<button id="connectionsTab" aria-pressed="true" aria-controls="connections"><i data-i="plug"></i>模型连接</button>
+<button id="prefsTab" aria-pressed="false" aria-controls="preferences"><i data-i="prefs"></i>补全偏好</button>
+<button id="smartTab" aria-pressed="false" aria-controls="smart"><i data-i="spark"></i>智能补全</button>
+</nav>
+
 <section class="library">
-<div class="row"><h2>连接 <span id="count"></span></h2><button id="add" class="link"><i data-i="plus"></i>新建</button></div>
+<div class="row"><h2>我的连接 <span id="count"></span></h2><button id="add" class="link"><i data-i="plus"></i>新建</button></div>
 <div id="profiles" aria-label="已保存的连接"></div>
 </section>
 </aside>
-<section class="metrics">
-<div class="row"><h2>延迟统计</h2><small>本次会话</small></div>
-<div id="subject"></div>
-<canvas width="600" height="152" id="chart" aria-label="最近非空响应耗时趋势"></canvas>
-<p id="empty">暂无趋势</p>
-<div id="stats"></div>
-</section>
+<div class="content">
+<div id="connections">
 <section class="editor">
 <div class="row heading"><h2 id="title">新建连接</h2><span id="current"></span><button id="remove" class="danger" aria-label="删除连接" title="删除连接"><i data-i="trash"></i></button></div>
 <form id="connection" autocomplete="off">
@@ -54,9 +47,17 @@
 <button type="button" id="use">切换连接</button></div>
 </form>
 </section>
+<section class="metrics">
+<div class="row"><h2>响应表现</h2><span id="subject"></span><small>本次会话</small></div>
+<div class="performance">
+<canvas width="600" height="152" id="chart" aria-label="最近非空响应耗时趋势"></canvas>
+<p id="empty">暂无趋势</p>
+<div id="stats"></div></div>
+</section>
 </div>
 <section id="preferences" hidden>
 <form id="prefs">
+<h2 class="pageTitle">补全偏好</h2>
 <div class="prefgrid">
 <section class="settings"><h2>生成参数</h2><div class="pair">
 <label>触发延迟 (ms)<input type="number" min="0" max="3000" id="delay" required></label>
@@ -69,25 +70,26 @@
 <label>OpenAI 推理强度<select id="reasoning"><option value="default">由模型决定</option><option>none</option><option>minimal</option><option>low</option><option>medium</option><option>high</option></select></label>
 </section>
 <section class="behavior"><h2>补全行为</h2>
-<label class="option" title="停止输入后自动显示行内建议。"><span>自动补全</span><input type="checkbox" id="auto"></label>
-<label class="option" title="达到行数上限后提前停止读取。"><span>流式接收</span><input type="checkbox" id="stream"></label>
-<label class="option" title="附加同工作区内最多两个已打开的同语言文件片段，共 1600 字符。原生 FIM 除外。"><span>跨文件上下文<small>发送最多 2 个文件的片段</small></span><input type="checkbox" id="crossFile"></label>
-<label class="option" title="根据本机接受率调整建议长度，只保存计数。"><span>自适应学习</span><input type="checkbox" id="adaptive"></label>
-<label class="option" title="停顿 1.6 秒后额外调用模型，可能计费。确认后才会修改代码。"><span>预测下一处编辑 <em>额外调用</em></span><input type="checkbox" id="autoNext"></label>
+<label class="option" title="停止输入后自动显示行内建议。"><span>自动补全</span><input type="checkbox" role="switch" id="auto"></label>
+<label class="option" title="达到行数上限后提前停止读取。"><span>流式接收</span><input type="checkbox" role="switch" id="stream"></label>
+<label class="option" title="附加同工作区内最多两个已打开的同语言文件片段，共 1600 字符。原生 FIM 除外。"><span>跨文件上下文<small>发送最多 2 个文件的片段</small></span><input type="checkbox" role="switch" id="crossFile"></label>
+<label class="option" title="根据本机接受率调整建议长度，只保存计数。"><span>自适应学习</span><input type="checkbox" role="switch" id="adaptive"></label>
+<label class="option" title="停顿 1.6 秒后额外调用模型，可能计费。确认后才会修改代码。"><span>预测下一处编辑 <em>额外调用</em></span><input type="checkbox" role="switch" id="autoNext"></label>
 </section></div>
 <div class="buttons"><button class="primary" type="submit">保存</button><button type="button" id="forget"><i data-i="refresh"></i>重置学习记录</button></div>
 </form>
 </section>
 <section id="smart" hidden>
 <form id="smartForm">
+<h2 class="pageTitle">智能补全</h2>
 <div class="prefgrid">
 <section class="behavior"><h2>触发与上下文</h2>
-<label class="option" title="跳过单词中间、连续空行和部分已结束的语句。"><span>智能触发</span><input type="checkbox" id="smartTrigger"></label>
-<label class="option" title="输入与建议一致时复用剩余部分，减少重复请求。"><span>增量补全</span><input type="checkbox" id="incremental"></label>
-<label class="option" title="在单独一行写下中文或英文注释，换行后生成实现。"><span>注释生成代码<small>注释后换行</small></span><input type="checkbox" id="commentCode"></label>
-<label class="option" title="本机分析缩进、括号、引号、分号和命名，只附加风格特征。"><span>识别项目风格</span><input type="checkbox" id="style"></label>
-<label class="option" title="附加附近最多 3 条错误或警告，内容可能包含代码和路径。"><span>错误感知<small>发送最多 3 条诊断</small></span><input type="checkbox" id="diagnostics"></label>
-<label class="option" title="空闲 450 ms 后提前请求下一段代码，每次最多多发 1 个请求。"><span>智能预补全 <em>额外调用</em></span><input type="checkbox" id="prefetch"></label></section>
+<label class="option" title="跳过单词中间、连续空行和部分已结束的语句。"><span>智能触发</span><input type="checkbox" role="switch" id="smartTrigger"></label>
+<label class="option" title="输入与建议一致时复用剩余部分，减少重复请求。"><span>增量补全</span><input type="checkbox" role="switch" id="incremental"></label>
+<label class="option" title="在单独一行写下中文或英文注释，换行后生成实现。"><span>注释生成代码<small>注释后换行</small></span><input type="checkbox" role="switch" id="commentCode"></label>
+<label class="option" title="本机分析缩进、括号、引号、分号和命名，只附加风格特征。"><span>识别项目风格</span><input type="checkbox" role="switch" id="style"></label>
+<label class="option" title="附加附近最多 3 条错误或警告，内容可能包含代码和路径。"><span>错误感知<small>发送最多 3 条诊断</small></span><input type="checkbox" role="switch" id="diagnostics"></label>
+<label class="option" title="空闲 450 ms 后提前请求下一段代码，每次最多多发 1 个请求。"><span>智能预补全 <em>额外调用</em></span><input type="checkbox" role="switch" id="prefetch"></label></section>
 <section class="settings">
 <h2>生成策略</h2>
 <div class="pair"><label>手动候选数<select id="candidates"><option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option></select></label>
@@ -106,6 +108,7 @@
 <div class="buttons"><button class="primary" type="submit">保存</button></div>
 </form></section>
 
+</div>
 <div id="notice" role="status" hidden></div>
 </main>
 <script nonce="NONCE">/*SCRIPT*/</script>

@@ -13,32 +13,15 @@ body {
   font: var(--vscode-font-size, 13px)/1.5 var(--vscode-font-family, system-ui, sans-serif);
 }
 body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
-main { max-width: 1024px; margin: auto; padding: 22px min(4%, 40px) 40px; }
-header, nav, .row, .buttons, button, summary, .option, .check {
+nav, .row, .buttons, button, summary, .option, .check {
   display: flex; align-items: center; gap: 6px;
 }
-header { gap: 32px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
 h1, h2, strong { margin: 0; font-weight: 600; }
 h1 { font-size: 1.35em; }
 h2 { color: var(--vscode-settings-headerForeground, inherit); font-size: 1.13em; }
-nav { gap: 22px; }
-nav button {
-  background: none; color: var(--muted); padding: 11px 1px;
-  border-radius: 0; border: 0; border-bottom: 2px solid transparent;
-}
-nav button[aria-pressed=true], nav button:hover {
-  background: none; color: var(--vscode-settings-headerForeground, inherit);
-}
-nav button[aria-pressed=true] { border-color: var(--vscode-panelTitle-activeBorder, var(--focus)); }
 .row { justify-content: space-between; }
 .heading { justify-content: flex-start; gap: 12px; }
 .heading, .library .row, .metrics .row, .prefgrid h2 { min-height: 26px; margin-bottom: 12px; }
-.layout, .prefgrid { display: grid; column-gap: 28px; }
-.layout { grid-template-columns: 27% 1fr; grid-template-rows: auto 1fr; }
-.editor { grid-area: 1 / 2 / 3; border-left: 1px solid var(--line); padding-left: 28px; }
-.metrics { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-.prefgrid { grid-template-columns: 1fr 1fr; }
-.prefgrid > :last-child { padding-left: 28px; border-left: 1px solid var(--line); }
 small, #subject, #hint, #empty, #profiles p, .caption, #current {
   font-size: .94em; color: var(--muted); overflow-wrap: anywhere;
 }
@@ -46,7 +29,7 @@ small, #subject, #hint, #empty, #profiles p, .caption, #current {
   font-size: .88em; font-weight: 400; font-style: normal;
 }
 #count, em { padding: 1px 6px; margin-left: 4px; background: var(--vscode-badge-background,#555); color: var(--vscode-badge-foreground,white); border-radius: 10px; }
-#profiles { max-height: 36vh; overflow: auto; }
+#profiles { overflow: auto; }
 .entry { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 10px; text-align: left; color: inherit; background: none; border-radius: 0; }
 .entry:hover, #results button:hover, .option:hover, summary:hover { background: var(--hover); }
 .entry.active {
@@ -68,9 +51,9 @@ small, #subject, #hint, #empty, #profiles p, .caption, #current {
 #stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-variant-numeric: tabular-nums; }
 #stats strong { display: block; font-size: 1.1em; overflow-wrap: anywhere; }
 #stats strong small { font-weight: normal; }
-button, input, select, textarea { font: inherit; border-radius: 2px; }
+button, input, select, textarea { font: inherit; border-radius: 5px; }
 button {
-  justify-content: center; cursor: pointer; padding: 3px 12px;
+  justify-content: center; cursor: pointer; padding: 5px 14px;
   border: 1px solid var(--vscode-button-border,var(--border));
   background: var(--vscode-button-secondaryBackground,#444);
   color: var(--vscode-button-secondaryForeground,white);
@@ -97,7 +80,7 @@ input:not([type=checkbox]), select, textarea {
   color: var(--vscode-input-foreground,inherit);
   border: 1px solid var(--vscode-input-border,var(--border));
 }
-input:not([type=checkbox]), select { height: 2.2em; }
+input:not([type=checkbox]), select { height: 2.55em; }
 input::placeholder, textarea::placeholder { color: var(--vscode-input-placeholderForeground,#999); }
 select {
   background: var(--vscode-dropdown-background,#313131);
@@ -140,18 +123,112 @@ kbd { background: var(--vscode-keybindingLabel-background,#80808025); border: 1p
 .buttons { flex-wrap: wrap; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; gap: 8px; }
 #notice { position: fixed; right: 12px; bottom: 12px; max-width: min(90%,420px); padding: 10px 16px; overflow-wrap: anywhere; }
 #notice.error { border-left: 3px solid var(--vscode-errorForeground,#f48771); }
-@media (max-width: 740px) {
-  .layout, .prefgrid { grid-template-columns: 1fr; row-gap: 20px; }
-  .editor, .prefgrid > :last-child { grid-area: auto; border: none; padding: 0; }
-  .metrics { order: 1; margin: 0; }
-  #profiles { max-height: 145px; }
-  #chart { max-height: 90px; }
-  .prefgrid > :last-child, .editor { border-top: 1px solid var(--line); padding-top: 16px; }
+
+/* Workspace navigation */
+main {
+  --accent: var(--vscode-textLink-foreground, #3794ff);
+  --tint: color-mix(in srgb, var(--accent) 13%, transparent);
+  --surface: color-mix(in srgb, currentColor 3%, transparent);
+  display: grid; grid-template-columns: clamp(200px, 23vw, 260px) 1fr;
+  min-height: 100vh;
 }
-@media (max-width: 490px) {
-  main { padding: 12px; }
-  header { display: block; margin-bottom: 14px; }
-  nav { gap: 16px; flex-wrap: wrap; }
-  .pair { grid-template-columns: 1fr; }
-  .buttons button { padding-inline: 8px; }
+aside {
+  position: sticky; top: 0; height: 100vh; overflow: auto; padding: 24px 12px;
+  border-right: 1px solid var(--line); background: var(--vscode-sideBar-background, var(--surface));
+  color: var(--vscode-sideBar-foreground, inherit);
+}
+h1 { display: flex; align-items: center; gap: 10px; margin: 0 10px 24px; letter-spacing: -.4px; }
+h1 i { color: var(--vscode-button-foreground, white); background: var(--vscode-button-background, #0078d4); padding: 4px; border-radius: 7px; }
+h1 svg { width: 19px; height: 19px; stroke-width: 2.3; }
+nav { flex-direction: column; gap: 4px; }
+nav button {
+  width: 100%; background: none; color: inherit;
+  justify-content: flex-start; gap: 11px; padding: 8px 12px; border: 1px solid transparent;
+}
+nav button:hover { background: var(--hover); }
+nav button[aria-pressed=true] {
+  background: var(--tint); color: var(--accent); font-weight: 600;
+  border-color: var(--border); box-shadow: inset 3px 0 var(--accent);
+}
+.library { margin-top: 23px; padding-top: 16px; border-top: 1px solid var(--line); }
+.library .row { margin: 0 9px 8px; }
+.library h2, .library button.link { font-size: .94em; }
+.library h2 { color: var(--muted); }
+#profiles { display: grid; gap: 4px; }
+#profiles p { margin: 4px 10px; }
+.entry { border-radius: 5px; padding: 8px 10px; }
+.entry.active { background: var(--vscode-list-inactiveSelectionBackground, #80808026); }
+.entry .symbol { opacity: .85; }
+.entry.active .symbol { opacity: 1; }
+.dot { outline: 1px solid var(--border); }
+.content { width: 100%; max-width: 820px; margin: 0 auto; padding: 27px clamp(22px,4vw,52px) 36px; }
+.pageTitle, #title { font-size: 1.5em; line-height: 1.4; letter-spacing: -.3px; }
+.pageTitle, .heading { margin-bottom: 24px; }
+#current:not(:empty) {
+  display: inline-flex; gap: 6px; align-items: center; font-size: .9em;
+  padding: 2px 8px; border-radius: 12px; border: 1px solid var(--line);
+}
+#current:not(:empty)::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-charts-green,#59b679); }
+#current.draft::before { background: var(--vscode-charts-yellow,#d7a936); }
+.buttons { padding: 0; border: none; margin-top: 22px; }
+details { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
+details[open] { padding-bottom: 10px; }
+details[open] summary { margin-bottom: 8px; }
+summary { width: 100%; gap: 8px; }
+.metrics { margin-top: 28px; padding-top: 19px; border-top: 1px solid var(--line); }
+.metrics .row { justify-content: flex-start; gap: 10px; }
+.metrics .row > :last-child { margin-left: auto; flex-shrink: 0; }
+.performance { display: flex; align-items: center; gap: 16px; }
+#stats { flex: 1; grid-template-columns: repeat(4,1fr); }
+#chart, #empty { order: 1; margin: 0; width: 25%; text-align: center; }
+#stats strong { margin-top: 4px; font-size: 1.2em; }
+#stats strong small { font-size: .75em; }
+.prefgrid { display: grid; gap: 24px; }
+#prefs .pair { grid-template-columns: repeat(3,1fr); }
+.settings > label:last-child { margin-bottom: 0; }
+.behavior { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 18px; }
+.behavior h2 { grid-column: 1/-1; }
+.option { justify-content: space-between; padding: 9px 4px; border-top: 1px solid var(--line); min-height: 46px; }
+.option small { font-size: .88em; }
+.option em { background: var(--surface); border: 1px solid var(--line); color: var(--muted); display: inline-block; }
+.option input[role=switch] {
+  order: 0; width: 30px; height: 17px; padding: 2px; border-radius: 20px;
+  background: var(--vscode-input-background, #80808025);
+}
+.option input[role=switch]::after {
+  content: ''; display: block; width: 11px; height: 11px; border-radius: 50%;
+  background: currentColor; border: none; transform: none;
+}
+.option input[role=switch]:checked {
+  color: var(--vscode-button-foreground,white); border-color: var(--border);
+  background: var(--vscode-button-background,#0078d4);
+}
+.option input[role=switch]:checked::after { transform: translateX(13px); }
+@media (max-width: 825px) {
+  .performance { display: block; }
+  #chart, #empty { width: 100%; margin: 0 0 10px; max-height: 62px; }
+  .behavior, #prefs .pair { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 700px) {
+  main { display: block; }
+  aside { position: static; height: auto; border: none; border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  h1 { display: none; }
+  nav { flex-direction: row; }
+  nav button { padding: 7px 2px; gap: 6px; justify-content: center; }
+  nav button[aria-pressed=true] { box-shadow: inset 0 -2px var(--accent); }
+  main:has(#connections[hidden]) .library { display: none; }
+  .library { margin: 10px 0 0; padding: 8px 0 0; }
+  .library .row { margin: 0 0 6px; }
+  #profiles { display: flex; overflow-x: auto; }
+  .entry { flex: none; width: auto; max-width: 80%; padding: 6px 9px; }
+  .entry small { max-width: 15em; }
+  .content { padding: 18px; }
+  .pageTitle, .heading { margin-bottom: 16px; }
+}
+@media (max-width: 510px) {
+  .pair, .behavior { grid-template-columns: 1fr; }
+  #stats { grid-template-columns: 1fr 1fr; }
+  .buttons button { padding-inline: 9px; }
+  .content { padding: 14px; }
+  nav i { display: none; }
 }

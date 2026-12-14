@@ -40,6 +40,10 @@ function hint(text, error = false) {
 }
 let testing = false;
 const paths = {
+  mark: "M3 5h18M7 10h10M12 10v10m5-5-5 5-5-5",
+  plug: "M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3",
+  prefs: "M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z",
+  spark: "M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6",
   plus: "M5 12h14M12 5v14",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7",
   refresh:
@@ -70,6 +74,7 @@ const pages = {
 };
 for (const key of Object.keys(pages))
   $(key).onclick = () => {
+    window.scrollTo(0, 0);
     for (const [btn, page] of Object.entries(pages)) {
       $(page).hidden = btn !== key;
       $(btn).setAttribute("aria-pressed", String(btn === key));
@@ -175,6 +180,7 @@ function render() {
       btn.append(dot);
     }
     btn.onclick = () => {
+      $("connectionsTab").click();
       if (p.id !== id) edit(p);
     };
     $("profiles").append(btn);
@@ -184,6 +190,7 @@ function render() {
   $("test").disabled = dirty || testing;
   $("test").title = dirty ? "请先保存修改" : "调用模型，可能计费";
   $("stats").replaceChildren();
+  document.querySelector(".metrics").hidden = !item;
   const s = item?.stats;
   $("subject").textContent = item ? item.model : "";
   plot(s?.series || []);
@@ -366,7 +373,11 @@ $("connection").onsubmit = (e) => {
   cancel();
   post("save", data());
 };
-$("add").onclick = () => edit();
+$("add").onclick = () => {
+  $("connectionsTab").click();
+  edit();
+  $("name").focus();
+};
 $("use").onclick = () => post("switch");
 $("remove").onclick = () => post("delete");
 $("test").onclick = () => {
