@@ -1,6 +1,6 @@
 # Tabloom
 
-[中文](#中文) · [English](#english) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xieshzai233/Tabloom/releases)
+[中文](#中文) · [English](#english) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
 
 ## 中文
 
