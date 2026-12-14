@@ -1,6 +1,6 @@
 # Tabloom
 
-[中文](#中文) · [English](#english) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
+[中文](#中文) · [English](#english) · [功能演示 / Demos](#功能演示--demos) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
 
 ## 中文
 
@@ -67,6 +67,40 @@ If FIM returns HTTP 400 or 404, check that both the model and the endpoint suppo
 - **Troubleshooting** shows why automatic requests were skipped in the **Tabloom · 补全触发** output channel.
 
 For hosted APIs, try a Flash model first. For local use, try a 3B Qwen model. Compare latency on your own code before choosing a larger general-purpose model.
+
+## 功能演示 / Demos
+
+### 注释生成代码 / Comment to code
+
+写下注释，说明要按 ID 去重并保留最新记录。换行后，按 `Tab` 接受整个函数。
+
+Describe how to keep the newest record for each ID, start a new line, then press `Tab` to accept the full function.
+
+![根据注释生成 JavaScript 去重函数 / Generating a JavaScript deduplication function](.github/demos/tabloom-comment.gif)
+
+### 插入高亮 / Insertion highlight
+
+按 `Tab` 补全发票总额的计算逻辑，刚插入的代码会短暂高亮，随后淡出。
+
+Press `Tab` to complete the invoice calculation. The highlight briefly marks the inserted code, then fades.
+
+![Python 函数中新增代码的高亮逐渐消退 / Fading highlight on inserted Python code](.github/demos/tabloom-visual.gif)
+
+### 下一处编辑 / Next edit
+
+把参数 `users` 改为 `records` 后，先预览下一处引用的修改，确认后再应用。
+
+Rename `users` to `records`, then preview the change to the next reference before applying it.
+
+![预览并更新 filter 调用中的变量名 / Previewing and updating the variable in a filter call](.github/demos/tabloom-next-edit.gif)
+
+### 连接与延迟 / Connection and latency
+
+在面板中查看 DeepSeek 的连接配置，将鼠标悬停在曲线上查看各次请求的耗时。
+
+Review the DeepSeek connection settings and hover over the chart to see individual request times.
+
+![DeepSeek 连接配置和响应时间曲线 / DeepSeek settings and response time chart](.github/demos/tabloom-panel.gif)
 
 ## 快捷键 / Shortcuts
 
