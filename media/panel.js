@@ -17,6 +17,8 @@ const data = () => ({
   auth: $("auth").value,
   protocol: $("protocol").value,
   model: $("model").value,
+  fast: $("fast").checked,
+  fastModel: $("fastModel").value.trim(),
   mode: $("exact").checked ? "exact" : "base",
   modelsPath: $("modelsPath").value.trim(),
   fim: $("fim").checked && $("protocol").value === "ollama",
@@ -44,7 +46,8 @@ const paths = {
   mark: "M3 5h18M7 10h10M12 10v10m5-5-5 5-5-5",
   plug: "M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3",
   prefs: "M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z",
-  spark: "M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6",
+  spark:
+    "M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6",
   plus: "M5 12h14M12 5v14",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7",
   refresh:
@@ -152,6 +155,28 @@ function plot(values) {
   canvas.title =
     "最近 " + values.length + " 次非空响应 · " + min + "–" + max + " ms";
 }
+let speedId = "";
+function timing(row) {
+  const ms = (t) => (t == null ? "—" : t + " ms");
+  return (
+    "响应头 " +
+    ms(row.headers) +
+    " · 首字 " +
+    ms(row.first) +
+    " · 总计 " +
+    ms(row.ms)
+  );
+}
+function speedUI(item) {
+  $("speed").disabled = !speedId && (dirty || !item || testing);
+  $("speed").textContent = speedId ? "停止测速" : "模型测速";
+  const target = (item?.fast && item.fastModel) || item?.model;
+  $("speedTarget").textContent = dirty
+    ? "保存后测速"
+    : target
+      ? target + " · 最多 3 次请求"
+      : "";
+}
 function render() {
   const item = profiles.find((p) => p.id === id);
   $("count").textContent = profiles.length;
@@ -190,12 +215,29 @@ function render() {
   }
   $("remove").hidden = $("test").hidden = !item;
   $("use").hidden = !item || id === active || dirty;
-  $("test").disabled = dirty || testing;
+  $("test").disabled = dirty || testing || !!speedId;
   $("test").title = dirty ? "请先保存修改" : "调用模型，可能计费";
   $("stats").replaceChildren();
   document.querySelector(".metrics").hidden = !item;
   const s = item?.stats;
-  $("subject").textContent = item ? item.model : "";
+  speedUI(item);
+  const problem = s?.failure;
+  $("lastFailure").hidden = !problem;
+  $("lastFailure").textContent = problem
+    ? "最近失败 · " +
+      problem.protocol +
+      " · " +
+      problem.model +
+      " · " +
+      problem.error +
+      " · " +
+      timing(problem)
+    : "";
+  $("subject").textContent = item
+    ? item.fast && item.fastModel
+      ? "全部模型"
+      : item.model
+    : "";
   plot(s?.series || []);
   for (const [label, value] of [
     ["首字均值", s?.first],
@@ -212,6 +254,7 @@ function render() {
 }
 function sync() {
   const type = $("protocol").value;
+  $("fastField").hidden = !$("fast").checked;
   $("secret").hidden = $("auth").value === "无认证";
   $("fimBox").hidden = type !== "ollama";
   $("compatBox").hidden = !["responses", "chat"].includes(type);
@@ -223,12 +266,19 @@ function cancel() {
   post("cancel");
   clearTimeout(timer);
   ids = [];
+  $("modelChoices").replaceChildren();
   $("modelCount").textContent = "";
   hint("");
   hide();
   $("fetch").disabled = false;
 }
+function clearSpeed() {
+  if (speedId) post("stopSpeed");
+  speedId = "";
+  $("speedReport").replaceChildren();
+}
 function edit(p) {
+  clearSpeed();
   cancel();
   dirty = false;
   id = p?.id || "";
@@ -237,6 +287,8 @@ function edit(p) {
   $("key").value = "";
   for (const k of ["name", "auth", "protocol", "base", "modelsPath", "model"])
     if (p?.[k]) $(k).value = p[k];
+  $("fast").checked = !!p?.fast;
+  $("fastModel").value = p?.fastModel || "";
   $("exact").checked = p?.mode === "exact";
   $("compat").checked = !!p?.compat;
   $("fim").checked = !!p?.fim;
@@ -284,6 +336,7 @@ function show(all = false) {
     b.onmousedown = (e) => e.preventDefault();
     b.onclick = () => {
       $("model").value = key;
+      clearSpeed();
       dirty = true;
       render();
       hide();
@@ -329,6 +382,8 @@ $("model").onkeydown = (e) => {
 };
 $("connection").oninput = (ev) => {
   dirty = true;
+  clearSpeed();
+  speedUI();
   $("test").disabled = true;
   $("use").hidden = true;
   $("current").textContent = "未保存";
@@ -345,6 +400,7 @@ $("connection").oninput = (ev) => {
   if (ev.target.id === "base" && id && $("auth").value !== "无认证")
     hint("请重新输入密钥");
 };
+$("fast").onchange = sync;
 $("protocol").onchange = () => {
   const t = $("protocol").value;
   $("auth").value =
@@ -352,6 +408,7 @@ $("protocol").onchange = () => {
   $("key").value = "";
   $("key").placeholder = "输入 API Key";
   $("model").value = "";
+  $("fastModel").value = "";
   $("exact").checked = false;
   $("modelsPath").value = "";
   if (t === "ollama") $("base").value = "http://127.0.0.1:11434";
@@ -366,8 +423,13 @@ for (const button of $("starters").querySelectorAll("button")) {
     $("connectionsTab").click();
     const protocol = $("protocol");
     if (protocol.value !== button.dataset.protocol) {
-      if ($("key").value || $("model").value || $("modelsPath").value || $("exact").checked ||
-          ($("base").value && $("base").value !== "http://127.0.0.1:11434")) {
+      if (
+        $("key").value ||
+        $("model").value ||
+        $("modelsPath").value ||
+        $("exact").checked ||
+        ($("base").value && $("base").value !== "http://127.0.0.1:11434")
+      ) {
         protocol.focus();
         hint("已有输入，请在接口协议中切换");
         return;
@@ -400,6 +462,13 @@ $("add").onclick = () => {
 };
 $("use").onclick = () => post("switch");
 $("remove").onclick = () => post("delete");
+$("speed").onclick = () => {
+  if (speedId) return post("stopSpeed");
+  speedId = id;
+  $("speedReport").textContent = "测速中 · 0 / 3";
+  render();
+  post("speed");
+};
 $("test").onclick = () => {
   testing = true;
   render();
@@ -409,7 +478,9 @@ $("test").onclick = () => {
 $("forget").onclick = () => post("forget");
 const prefs = [];
 for (const name of ["prefs", "smartForm"]) {
-  const fields = Array.from($(name).querySelectorAll("input:not(#copilotLink),select,textarea"));
+  const fields = Array.from(
+    $(name).querySelectorAll("input:not(#copilotLink),select,textarea"),
+  );
   prefs.push(...fields);
   $(name).onsubmit = (e) => {
     e.preventDefault();
@@ -445,11 +516,40 @@ function renderConflicts({ linked, found, status, others }) {
 }
 let initialized = false;
 window.addEventListener("message", ({ data: m }) => {
+  if (m.type === "speedResult") {
+    if (!speedId || m.id !== speedId) return;
+    const box = $("speedReport");
+    if (m.done != null) {
+      box.textContent = "测速中 · " + m.done + " / 3";
+      return;
+    }
+    speedId = "";
+    box.replaceChildren();
+    if (m.result) {
+      m.result.rows.forEach((row, i) =>
+        box.append(
+          el(
+            "div",
+            i + 1 + " · " + timing(row) + (row.error ? " · " + row.error : ""),
+          ),
+        ),
+      );
+      box.append(el("p", m.result.advice));
+    }
+    render();
+    return;
+  }
+  if (m.source === "speed") {
+    clearSpeed();
+    render();
+  }
   if (m.type === "tested" || m.source === "test") {
     testing = false;
     render();
   }
   if (m.type === "init" || m.type === "update") {
+    $("host").hidden = !m.host;
+    $("host").textContent = m.host || "";
     if (m.conflicts) renderConflicts(m.conflicts);
     profiles = m.profiles;
     active = m.active;
@@ -467,6 +567,9 @@ window.addEventListener("message", ({ data: m }) => {
     } else render();
   } else if (m.type === "models" && m.seq === seq) {
     ids = m.ids;
+    $("modelChoices").replaceChildren(
+      ...ids.slice(0, 500).map((value) => new Option(value, value)),
+    );
     $("fetch").disabled = false;
     hint("");
     $("modelCount").textContent = "（" + ids.length + "）";

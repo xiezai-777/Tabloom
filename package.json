@@ -13,7 +13,8 @@
     "Machine Learning"
   ],
   "extensionKind": [
-    "ui"
+    "ui",
+    "workspace"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -167,7 +168,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 120,
-          "default": 12,
+          "default": 30,
           "description": "请求超时时间（秒）。",
           "scope": "application"
         },
@@ -175,20 +176,6 @@
           "type": "boolean",
           "default": true,
           "description": "接收 SSE 流，达到行数限制时提前结束。",
-          "scope": "application"
-        },
-        "tabloom.reasoning": {
-          "type": "string",
-          "enum": [
-            "default",
-            "none",
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "default": "default",
-          "description": "OpenAI 推理强度。default 不发送此参数。",
           "scope": "application"
         },
         "tabloom.legacyTokens": {

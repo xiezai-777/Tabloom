@@ -294,3 +294,15 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) #connection #key {
 .conflicts .option:has(:disabled) { cursor: default; }
 .conflicts input:disabled { opacity: .55; cursor: default; }
 #otherProviders { margin: 4px; color: var(--muted); overflow-wrap: anywhere; }
+.fastSetup .option { justify-content: space-between; padding: 0; min-height: 0; border: 0; }
+.fastSetup small { font-weight: 400; }
+#fastField, .speedRow { margin-top: 14px; }
+.speedRow { flex-wrap: wrap; justify-content: flex-start; gap: 12px; }
+#speedTarget, #lastFailure, #speedReport { overflow-wrap: anywhere; }
+#speedTarget { flex: 1; }
+#speedReport:not(:empty), #lastFailure {
+  padding: 10px 12px; margin: 10px 0 0; background: var(--surface);
+  font-variant-numeric: tabular-nums; line-height: 1.8; border-radius: 5px;
+}
+#speedReport p { margin: 6px 0 0; }
+#host { color: var(--muted); }

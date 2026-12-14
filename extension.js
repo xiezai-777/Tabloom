@@ -1,5 +1,6 @@
 "use strict";
 const v = require("vscode");
+const { tune } = require("./latency");
 const { endpoint } = require("./api");
 const { window: w, workspace: ws, commands } = v;
 const names = {
@@ -21,7 +22,6 @@ function options() {
       "maxTokens",
       "stream",
       "timeout",
-      "reasoning",
       "legacyTokens",
       "excludedLanguages",
       "auto",
@@ -171,7 +171,8 @@ async function activate(context) {
     resetNext,
     speculative;
   conflicts = require("./conflicts").createConflicts(
-    v, globalState,
+    v,
+    globalState,
     () => !!profile && !paused && ws.isTrusted && config().get("auto"),
     () => panel?.update(),
   );
@@ -202,6 +203,9 @@ async function activate(context) {
             " ms · P95 " +
             (stat.p95 ?? "—") +
             " ms",
+          stat.recent?.model && stat.recent.model !== profile.model
+            ? "最近使用 " + stat.recent.model
+            : "",
           failure,
         ]
           .filter(Boolean)
@@ -311,8 +315,7 @@ async function activate(context) {
         },
         ctrl,
       );
-      if (!result)
-        throw Error("没有收到建议，请检查模型、推理强度或 token 预算");
+      if (!result) throw Error("没有收到建议，请检查模型或 token 预算");
       failure = "";
       render();
       w.showInformationMessage(
@@ -349,6 +352,11 @@ async function activate(context) {
     conflicts,
     state: () => state,
     stats: metrics.get,
+    host:
+      context.extension?.extensionKind === v.ExtensionKind?.Workspace &&
+      (v.env?.remoteName || (v.env?.uiKind && v.env.uiKind === v.UIKind?.Web))
+        ? "远程工作区 · localhost 指向服务器"
+        : "",
     options,
     prefs,
     forget,
@@ -370,8 +378,10 @@ async function activate(context) {
     },
     ws.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("tabloom")) reset();
-      if (e.affectsConfiguration("github.copilot.enable") ||
-          e.affectsConfiguration("github.copilot.nextEditSuggestions.enabled"))
+      if (
+        e.affectsConfiguration("github.copilot.enable") ||
+        e.affectsConfiguration("github.copilot.nextEditSuggestions.enabled")
+      )
         conflicts.settingsChanged();
       if (e.affectsConfiguration("tabloom.auto")) conflicts.refresh();
     }),
@@ -379,7 +389,8 @@ async function activate(context) {
       if (e.key === storage) load(decode(await secrets.get(storage)));
     }),
   );
-  if (v.extensions) subscriptions.push(v.extensions.onDidChange(conflicts.refresh));
+  if (v.extensions)
+    subscriptions.push(v.extensions.onDidChange(conflicts.refresh));
   for (const action of [
     "acceptNextLine",
     "acceptNextWord",
@@ -446,7 +457,7 @@ async function activate(context) {
   register("models", async () => {
     const p = profile;
     if (!p) return panel.open();
-    const ids = await listModels(p);
+    const ids = await listModels(p, undefined, options().timeout);
     const id = await w.showQuickPick(ids, {
       title: "选择 " + p.name + " 的模型",
     });
@@ -614,8 +625,8 @@ async function activate(context) {
         ctx.selectedCompletionInfo
       )
         return [];
-      const opt = options(),
-        auto = ctx.triggerKind === v.InlineCompletionTriggerKind.Automatic;
+      let opt = options();
+      const auto = ctx.triggerKind === v.InlineCompletionTriggerKind.Automatic;
       if ((auto && !opt.auto) || excluded(doc, opt)) return [];
       const offset = doc.offsetAt(pos),
         version = doc.version;
@@ -626,6 +637,10 @@ async function activate(context) {
         new v.Range(pos, doc.positionAt(offset + opt.suffix)),
       );
       if (!prefix.trim() && !suffix.trim()) return [];
+      opt.commentMode =
+        opt.commentCode && smart.commentAbove(prefix, doc.languageId);
+      opt = tune(profile, opt, auto);
+      const fast = !!opt.fast;
       running?.abort();
       const controller = new AbortController(),
         p = profile;
@@ -639,7 +654,7 @@ async function activate(context) {
         p !== profile;
       try {
         const cached = smart.reuse(
-          cache,
+          cache?.fast === fast ? cache : undefined,
           doc,
           version,
           offset,
@@ -653,6 +668,7 @@ async function activate(context) {
         const ahead = speculative;
         const match =
           ahead &&
+          ahead.fast === fast &&
           ahead.doc === doc &&
           ahead.offset === offset &&
           ahead.prefix === prefix &&
@@ -665,6 +681,7 @@ async function activate(context) {
           feedback = undefined;
           stopAhead();
           cache = {
+            fast,
             doc,
             language: doc.languageId,
             version,
@@ -675,8 +692,6 @@ async function activate(context) {
             time: Date.now(),
           };
         }
-        opt.commentMode =
-          opt.commentCode && smart.commentAbove(prefix, doc.languageId);
         const count = auto ? 1 : opt.candidates;
         if (
           !texts &&
@@ -693,6 +708,7 @@ async function activate(context) {
             texts = ahead.texts;
             stopAhead();
             cache = {
+              fast,
               doc,
               language: doc.languageId,
               version,
@@ -754,6 +770,7 @@ async function activate(context) {
             );
             if (stale() || !texts.length) return [];
             cache = {
+              fast,
               doc,
               language: doc.languageId,
               version,

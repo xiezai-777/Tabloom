@@ -1,5 +1,6 @@
 "use strict";
-const { endpoint, build, complete } = require("./api");
+const { endpoint, build, httpFailure, networkFailure } = require("./api");
+const { measure } = require("./latency");
 const { randomUUID } = require("node:crypto");
 const routes = {
   ollama: "/api/generate",
@@ -59,7 +60,12 @@ function profileOf(data, prev) {
     throw Error("请填写 API Key，变更地址、协议或认证后需重新输入");
   if (/[\r\n]/.test(key)) throw Error("密钥包含换行");
   const model = data.model?.trim() || "";
+  const fastModel = data.fastModel?.trim() || "";
+  if (fastModel.length > 512 || /[\r\n]/.test(fastModel))
+    throw Error("请检查快速模型 ID");
   return {
+    fast: !!data.fast,
+    fastModel,
     id: prev?.id || randomUUID(),
     name: data.name?.trim() || new URL(url).host,
     model,
@@ -91,22 +97,24 @@ function publicInfo(p) {
     mode: mode || "exact",
     modelsPath,
     base: base.href,
+    fast: !!p.fast,
+    fastModel: p.fastModel || "",
     hasKey: !!p.key,
     hasQuery: !!new URL(p.url).search,
   };
 }
-async function listModels(p, signal) {
+async function listModels(p, signal, timeout = 30) {
   const url = new URL(
     p.modelsUrl ||
       urls({ protocol: p.protocol, mode: "exact", base: p.url }).modelsUrl,
   );
   if (url.origin !== new URL(p.url).origin)
     throw Error("模型地址必须与补全地址同源");
-  const headers = build(p, { reasoning: "default" }, {}).headers;
+  const headers = build(p, {}, {}).headers;
   headers.accept = "application/json";
   delete headers["content-type"];
   const ids = new Set(),
-    timer = AbortSignal.timeout(12000);
+    timer = AbortSignal.timeout(timeout * 1000);
   const combined = signal ? AbortSignal.any([signal, timer]) : timer;
   try {
     for (let i = 0; i < 20; i++) {
@@ -117,7 +125,7 @@ async function listModels(p, signal) {
       });
       if (!r.ok) {
         await r.body?.cancel();
-        throw Error("模型列表 HTTP " + r.status);
+        throw Error("模型列表 " + httpFailure(r.status).message);
       }
       const json = await r.json(),
         rows = Array.isArray(json)
@@ -145,8 +153,8 @@ async function listModels(p, signal) {
     }
   } catch (e) {
     if (combined.aborted) throw Error("列表请求已取消或超时");
-    if (e instanceof TypeError || e instanceof SyntaxError)
-      throw Error("无法连接或模型列表格式不兼容");
+    if (e instanceof TypeError) throw networkFailure(e);
+    if (e instanceof SyntaxError) throw Error("无法连接或模型列表格式不兼容");
     throw e;
   }
   if (!ids.size) throw Error("未返回可用模型");
@@ -168,36 +176,21 @@ function stats(rows = []) {
 }
 function measurements() {
   const store = new Map();
-  const key = (p) => JSON.stringify([p.id, p.protocol, p.url, p.model]);
+  const key = (p) =>
+    JSON.stringify([p.id, p.protocol, p.url, p.model, p.fast, p.fastModel]);
   return {
     get: (p) => ({
       ...stats(store.get(key(p))),
+      recent: (store.get(key(p)) || []).at(-1),
+      failure: (store.get(key(p)) || []).findLast((r) => r.error),
       series: (store.get(key(p)) || []).filter((r) => r.ok).map((r) => r.ms),
     }),
     clear: () => store.clear(),
     async run(p, opt, ctx, ctrl) {
-      const start = Date.now();
-      let first,
-        ok = false;
-      try {
-        const result = await complete(p, opt, ctx, ctrl, () => {
-          first ??= Date.now() - start;
-        });
-        ok = !!result;
-        return result;
-      } finally {
-        if (
-          !ctrl.signal.aborted ||
-          ctrl.signal.reason?.name === "TimeoutError"
-        ) {
-          const k = key(p),
-            ms = Date.now() - start;
-          store.set(k, [
-            ...(store.get(k) || []).slice(-49),
-            { ms, first: first ?? ms, ok },
-          ]);
-        }
-      }
+      return measure(p, opt, ctx, ctrl, (row) => {
+        const k = key(p);
+        store.set(k, [...(store.get(k) || []).slice(-49), row]);
+      });
     },
   };
 }

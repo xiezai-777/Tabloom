@@ -5,13 +5,14 @@ const fs = require("node:fs"),
   crypto = require("node:crypto");
 const { profileOf, publicInfo, listModels } = require("./services");
 function dashboard(api) {
-  let page, fetching;
+  let page, fetching, speed;
   function update(reason = "update") {
     if (!page) return;
     const { profiles, active } = api.state();
     page.webview.postMessage({
       type: reason,
       active,
+      host: api.host,
       profiles: profiles.map((p) => ({
         ...publicInfo(p),
         stats: api.stats(p),
@@ -42,6 +43,7 @@ function dashboard(api) {
       fs.readFileSync(path.join(__dirname, "media", file), "utf8");
     page.onDidDispose(() => {
       page = undefined;
+      speed?.abort();
       fetching?.abort();
     });
     page.webview.onDidReceiveMessage(async (msg) => {
@@ -74,6 +76,28 @@ function dashboard(api) {
           case "delete":
             if (old) await api.remove(old);
             return;
+          case "stopSpeed":
+            speed?.abort();
+            return;
+          case "speed": {
+            if (!old || (speed && !speed.signal.aborted)) return;
+            const ctrl = (speed = new AbortController());
+            const reply = (extra) =>
+              speed === ctrl && send("speedResult", { id: old.id, ...extra });
+            try {
+              const result = await require("./latency").benchmark(
+                old,
+                api.options(),
+                ctrl.signal,
+                (done) => reply({ done }),
+              );
+              reply({ result });
+            } finally {
+              if (ctrl.signal.aborted) reply({ cancelled: true });
+              if (speed === ctrl) speed = undefined;
+            }
+            return;
+          }
           case "test":
             if (old) await api.test(old);
             send("tested");
@@ -85,7 +109,11 @@ function dashboard(api) {
             if (msg.type === "models") {
               fetching?.abort();
               const ctrl = (fetching = new AbortController());
-              const ids = await listModels(p, ctrl.signal);
+              const ids = await listModels(
+                p,
+                ctrl.signal,
+                api.options().timeout,
+              );
               if (!ctrl.signal.aborted) send("models", { ids });
               return;
             }
@@ -95,6 +123,7 @@ function dashboard(api) {
           }
         }
       } catch (e) {
+        if (msg.type === "speed" && e.name === "AbortError") return;
         send("error", { text: e.message, source: msg.type });
       }
     });

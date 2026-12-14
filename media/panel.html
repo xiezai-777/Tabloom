@@ -32,6 +32,7 @@
 <div id="connections">
 <section class="editor">
 <div class="row heading"><h2 id="title">新建连接</h2><span id="current"></span><button id="remove" class="danger" aria-label="删除连接" title="删除连接"><i data-i="trash"></i></button></div>
+<p id="host" hidden></p>
 <form id="connection" autocomplete="off">
 <label>连接名称<input id="name" placeholder="日常开发" maxlength="60"></label>
 <label>接口协议<select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select></label>
@@ -42,6 +43,11 @@
 <div class="row modelhead"><label for="model">模型<small id="modelCount"></small></label><button type="button" class="link" id="fetch"><i data-i="refresh"></i>刷新</button></div>
 <div class="picker field"><input id="model" required spellcheck="false" placeholder="搜索或输入模型 ID" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false"><i data-i="down"></i><div id="results" role="listbox" hidden></div></div>
 <p id="hint" role="status"></p>
+</div>
+<div class="fastSetup">
+<label class="option"><span>低延迟补全<small>自动补全只生成一行，手动和注释补全用主模型</small></span><input id="fast" type="checkbox" role="switch"></label>
+<label id="fastField" hidden>快速模型<input id="fastModel" maxlength="512" list="modelChoices" placeholder="同一连接下的模型 ID，留空使用主模型" spellcheck="false"></label>
+<datalist id="modelChoices"></datalist>
 </div>
 <details class="advanced"><summary><i data-i="prefs"></i>高级选项<i data-i="down"></i></summary>
 <label class="check"><input id="exact" type="checkbox">使用完整地址</label>
@@ -59,6 +65,9 @@
 <canvas width="600" height="152" id="chart" aria-label="最近非空响应耗时趋势"></canvas>
 <p id="empty">暂无趋势</p>
 <div id="stats"></div></div>
+<p id="lastFailure" class="error" hidden></p>
+<div class="row speedRow"><button type="button" id="speed">模型测速</button><small id="speedTarget"></small></div>
+<div id="speedReport" role="status"></div>
 </section>
 </div>
 <section id="preferences" hidden>
@@ -73,7 +82,6 @@
 <label>光标前字符数<input type="number" min="100" max="32000" id="prefix" required></label>
 <label>光标后字符数<input type="number" min="0" max="16000" id="suffix" required></label>
 </div>
-<label>OpenAI 推理强度<select id="reasoning"><option value="default">由模型决定</option><option>none</option><option>minimal</option><option>low</option><option>medium</option><option>high</option></select></label>
 </section>
 <section class="behavior"><h2>补全行为</h2>
 <label class="option" title="停止输入后自动显示行内建议。"><span>自动补全</span><input type="checkbox" role="switch" id="auto"></label>

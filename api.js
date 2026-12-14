@@ -34,6 +34,10 @@ function endpoint(value, protocol) {
 
 function build(p, opt, context) {
   const { protocol, model, key } = p;
+  // Gateways often prefix the model with a provider namespace.
+  const deepSeek =
+    /deep[ _-]?seek/i.test(model || "") ||
+    /^https:\/\/(?:[a-z0-9-]+\.)*deepseek\.com(?=[:/]|$)/i.test(p.url || "");
   const headers = {
     "content-type": "application/json",
     accept: opt.stream
@@ -72,7 +76,6 @@ function build(p, opt, context) {
       max_output_tokens: opt.maxTokens,
       ...(!p.compat && { store: false }),
     });
-    if (opt.reasoning !== "default") body.reasoning = { effort: opt.reasoning };
   } else {
     body.messages = [{ role: "user", content: input }];
     if (protocol === "messages") {
@@ -84,8 +87,15 @@ function build(p, opt, context) {
       body[
         p.compat || opt.legacyTokens ? "max_tokens" : "max_completion_tokens"
       ] = opt.maxTokens;
-      if (opt.reasoning !== "default") body.reasoning_effort = opt.reasoning;
     }
+  }
+  if (deepSeek) {
+    if (protocol === "responses") body.reasoning = { effort: "none" };
+    else if (protocol === "ollama") body.think = false;
+    else body.thinking = { type: "disabled" };
+  } else if (opt.reasoning && opt.reasoning !== "default") {
+    if (protocol === "responses") body.reasoning = { effort: opt.reasoning };
+    if (protocol === "chat") body.reasoning_effort = opt.reasoning;
   }
   return {
     headers,
@@ -175,7 +185,59 @@ function clean(raw, ctx, limit) {
   return s.trim() ? s : "";
 }
 
-async function complete(p, opt, ctx, controller, first = () => {}) {
+function httpFailure(status) {
+  const hints = {
+    400: "检查模型、推理参数和 token 字段",
+    401: "检查 API Key 与认证方式",
+    402: "检查账户余额",
+    403: "检查模型权限和访问限制",
+    404: "检查端点路径或模型 ID",
+    408: "上游请求超时",
+    413: "缩短上下文",
+    422: "检查协议、推理参数和输出上限",
+    429: "请求限流或额度不足，降低频率并检查配额",
+    502: "网关无法连接上游服务",
+    503: "供应商暂不可用",
+    504: "网关等待上游超时",
+  };
+  return Error(
+    "HTTP " + status + " · " + (hints[status] || "检查供应商服务状态"),
+  );
+}
+function networkFailure(e) {
+  const code = e.cause?.code;
+  const hints = {
+    ENOTFOUND: "DNS 解析失败，检查服务域名",
+    EAI_AGAIN: "DNS 暂时不可用",
+    ECONNREFUSED: "服务拒绝连接，检查运行主机、端口和服务进程",
+    ECONNRESET: "连接被重置，检查网络与代理",
+    UND_ERR_SOCKET: "连接中断，检查网关和网络",
+    UND_ERR_CONNECT_TIMEOUT: "建立连接超时，检查网络与代理",
+    ETIMEDOUT: "连接超时，检查网络与代理",
+    CERT_HAS_EXPIRED: "TLS 证书已过期",
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: "无法验证 TLS 证书链",
+    SELF_SIGNED_CERT_IN_CHAIN: "TLS 证书链包含自签名证书",
+  };
+  return Error(
+    Object.hasOwn(hints, code)
+      ? code + " · " + hints[code]
+      : "网络连接失败或响应格式不兼容，检查代理、地址和协议",
+  );
+}
+async function complete(
+  p,
+  opt,
+  ctx,
+  controller,
+  first = () => {},
+  headers = () => {},
+) {
+  let phase = "等待响应头";
+  const mark = () => {
+    if (phase === "接收正文") return;
+    phase = "接收正文";
+    first();
+  };
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -186,18 +248,11 @@ async function complete(p, opt, ctx, controller, first = () => {}) {
       ...build(p, opt, ctx),
       signal: controller.signal,
     });
+    headers();
+    phase = "等待首个输出";
     if (!res.ok) {
       await res.body?.cancel();
-      const hints = {
-        400: "检查模型和参数",
-        401: "检查密钥",
-        403: "检查权限",
-        404: "检查端点或模型",
-        429: "请求过于频繁或额度不足",
-      };
-      throw Error(
-        "HTTP " + res.status + " " + (hints[res.status] || "请检查服务状态"),
-      );
+      throw httpFailure(res.status);
     }
     let text = "";
     const mime = res.headers.get("content-type") || "";
@@ -220,7 +275,7 @@ async function complete(p, opt, ctx, controller, first = () => {}) {
         }
         if (obj.type === "message_stop") break;
         const chunk = extract(obj);
-        if (!text && chunk) first();
+        if (!text && chunk) mark();
         text += chunk;
         if (ndjson && obj.done) break;
         const count = (text.match(/\n/g) || []).length;
@@ -232,17 +287,24 @@ async function complete(p, opt, ctx, controller, first = () => {}) {
           break;
       }
     } else text = extract(await res.json());
-    if (text) first();
+    if (text) mark();
     if (ctx.task === "next-edit") return text;
     return clean(text, ctx, opt.maxLines);
   } catch (e) {
-    if (timedOut) throw Error("请求超时");
+    if (timedOut) throw Error(phase + "超时（" + opt.timeout + " 秒）");
     if (e instanceof SyntaxError)
       throw Error("无法解析响应，请检查协议或关闭流式传输");
-    if (e instanceof TypeError) throw Error("网络连接失败或响应格式不兼容");
+    if (e instanceof TypeError) throw networkFailure(e);
     throw e;
   } finally {
     clearTimeout(timer);
   }
 }
-module.exports = { endpoint, build, complete, clean };
+module.exports = {
+  endpoint,
+  build,
+  complete,
+  clean,
+  httpFailure,
+  networkFailure,
+};
