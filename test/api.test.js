@@ -841,3 +841,28 @@ test("activation repairs a saved DeepSeek connection and switches back to FIM af
     [host + "/beta/completions", false, 96],
   ]);
 });
+
+test("switching during a completion cannot surface an old result or reuse its cache", async t => {
+  let ready;
+  const pending = new Promise(resolve => ready = resolve);
+  const fx = await fixture(t, (_,res,n) => n===1 ? ready(res) : res.end(JSON.stringify({output_text:"fresh"})));
+  const old = fx.dashboard.state().profiles[0];
+  const first = fx.ask();
+  const res = await pending;
+  await fx.dashboard.save({...old, id:"second",model:"second"},true);
+  res.end(JSON.stringify({output_text:"old"}));
+  assert.deepEqual(await first,[]);
+  assert.equal((await fx.ask())[0].insertText,"fresh");
+  assert.equal(fx.requests,2);
+});
+test("changed suffix invalidates incremental suggestions; undo reuses identical context",async t=>{
+  const fx=await fixture(t,["first","second"]);
+  let text="return ;";
+  fx.doc.getText=r=>text.slice(r.start,r.end);
+  assert.equal((await fx.ask())[0].insertText,"first");
+  text="return  + x;"; fx.doc.version++;
+  assert.equal((await fx.ask())[0].insertText,"second");
+  text="return ;"; fx.doc.version++;
+  assert.equal((await fx.ask())[0].insertText,"first");
+  assert.equal(fx.requests,2);
+});
