@@ -5,6 +5,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Publish from main (e.g. v1.4.0). Leave blank to build only.'
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -30,7 +35,9 @@ jobs:
 
   release:
     needs: package
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -44,10 +51,16 @@ jobs:
           path: dist
       - name: Publish GitHub Release
         env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./package.json').version")"
+          test "$RELEASE_TAG" = "v$version"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" >/dev/null
+          fi
           asset="dist/tabloom-$version.vsix"
           test -s "$asset"
           awk -v heading="# Tabloom $version" '
@@ -55,7 +68,7 @@ jobs:
             found && NF { print }
           ' CHANGELOG.md > notes.md
           if [[ ! -s notes.md ]]; then
-            echo "Tabloom $GITHUB_REF_NAME" > notes.md
+            echo "Tabloom $RELEASE_TAG" > notes.md
           fi
-          gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag \
-            --title "Tabloom $GITHUB_REF_NAME" --notes-file notes.md
+          gh release create "$RELEASE_TAG" "$asset" --verify-tag \
+            --title "Tabloom $RELEASE_TAG" --notes-file notes.md
