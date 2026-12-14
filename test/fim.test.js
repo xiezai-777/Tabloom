@@ -38,7 +38,7 @@ test("all three FIM presets produce the correct URL, models path and native body
   ).match(/<button [^>]*data-mode="fim"[^>]*>/g);
   assert.equal(presets.length, 3);
   const expected = [
-    ["https://api.deepseek.com/beta/completions", "/models", "deepseek-chat"],
+    ["https://api.deepseek.com/beta/completions", "/models", "deepseek-flash"],
     [
       "https://api.mistral.ai/v1/fim/completions",
       "/v1/models",
@@ -334,7 +334,7 @@ test("new OpenAI connections default to FIM, existing chat connections stay in c
 
 for (const finished of [false, true])
   test(
-    "one Tab accepts accumulated text " +
+    "one Tab commits only the presented snapshot " +
       (finished ? "after EOF" : "during generation"),
     async () => {
       const doc = { version: 1, offsetAt: (x) => x, positionAt: (x) => x };
@@ -401,9 +401,9 @@ for (const finished of [false, true])
       });
       await accept(...first.command.arguments);
       if (!finished) assert(ctrl.signal.aborted);
-      assert.equal(text, "fibonacci(n)");
+      assert.equal(text, "fib");
       send("late");
-      assert.equal(text, "fibonacci(n)");
+      assert.equal(text, "fib");
     },
   );
 
@@ -497,7 +497,7 @@ for (const route of ["native", "refresh gap"]) {
         send("fibonacci(n)");
         await hiding;
         await commands["tabloom.acceptRefreshing"]();
-        assert.equal(text, "fibonacci(n)");
+        assert.equal(text, "fib");
       }
       assert.deepEqual(flashes, [[0, text.length]]);
       assert(controller.signal.aborted);

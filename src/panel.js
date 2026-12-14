@@ -184,7 +184,7 @@ function dashboard(api) {
         send("error", { text: e.message, source: msg.type });
       }
     });
-    page.webview.html = read("panel.html")
+    page.webview.html = read("panel.html").replace("{{VERSION}}", require("../package.json").version)
       .replaceAll("NONCE", nonce)
       .replace("/*STYLE*/", () => read("panel.css"))
       .replace("/*SCRIPT*/", () => read("panel.js"));

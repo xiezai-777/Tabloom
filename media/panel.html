@@ -20,7 +20,7 @@
 <section class="library">
 <div id="starters" hidden>
 <h2>快速配置</h2>
-<button data-protocol="chat" data-mode="fim" data-base="https://api.deepseek.com/beta" data-model="deepseek-chat" data-list="/models"><i data-i="responses"></i><span>DeepSeek FIM<small>deepseek-chat</small></span></button>
+<button data-protocol="chat" data-mode="fim" data-base="https://api.deepseek.com/beta" data-model="deepseek-flash" data-list="/models"><i data-i="responses"></i><span>DeepSeek FIM<small>deepseek-flash</small></span></button>
 <button data-protocol="chat" data-mode="fim" data-base="https://api.mistral.ai/v1/fim" data-model="codestral-latest" data-list="/v1/models"><i data-i="responses"></i><span>Codestral<small>codestral-latest</small></span></button>
 <button data-protocol="chat" data-mode="fim" data-base="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen3-Coder-30B-A3B-Instruct" data-list="/v1/models"><i data-i="responses"></i><span>硅基流动<small>Qwen-Coder</small></span></button>
 <button data-protocol="chat"><i data-i="chat"></i><span>OpenAI 兼容<small>Chat Completions</small></span></button>
@@ -122,8 +122,8 @@
 <section class="settings">
 <h2>生成策略</h2>
 <div class="pair"><label>手动候选数<span class="select"><select id="candidates"><option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option></select><i data-i="down"></i></span></label>
-<label>注释生成行数<input id="commentLines" type="number" min="1" max="80" required></label></div>
-<p id="extra" hidden class="caption">每增加一条候选，额外请求一次。</p>
+<label>注释生成行数<input id="commentLines" type="number" min="1" max="80" required></label><label>注释与编辑 Token 上限<input type="number" min="16" max="8192" id="commentTokens" required></label></div>
+<p id="extra" hidden class="caption">Chat 每增加一条候选，额外请求一次。FIM 仅请求一次。</p>
 <div class="row promptTitle"><label for="systemPrompt" title="用于常规补全，原生 FIM 和下一处编辑除外">系统提示词</label><button type="button" id="restore" class="link">恢复默认</button></div>
 <textarea rows="6" id="systemPrompt" maxlength="4000" spellcheck="false" placeholder="留空使用默认值"></textarea>
 <div class="row"><button type="button" class="link" id="example">Java 示例</button><small id="counter"></small></div>
@@ -137,7 +137,7 @@
 <div class="buttons"><button type="submit">保存</button></div>
 </form></section>
 <footer>
-<span>Tabloom 1.4.2</span>
+<span>Tabloom {{VERSION}}</span>
 <span><kbd id="triggerKey">Ctrl+Alt+Space</kbd> 触发补全</span>
 <span><kbd id="nextKey">Ctrl+Alt+N</kbd> 下一处编辑</span>
 </footer>

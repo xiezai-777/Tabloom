@@ -158,7 +158,7 @@ function scheduler(
             time: Date.now(),
           };
         }
-        const count = auto ? 1 : opt.candidates;
+        const count = auto || isFim(p) ? 1 : opt.candidates;
         if (!texts && auto && opt.smartTrigger && !match) {
           const reason = smart.suppression(
             prefix,
@@ -227,7 +227,7 @@ function scheduler(
                 if (issues.length) input.diagnostics = issues;
               }
             }
-            if (opt.commentMode) opt.maxLines = opt.commentLines;
+            if (opt.commentMode) {opt.maxLines = opt.commentLines;opt.maxTokens=opt.commentTokens;}
             else if (opt.adaptive && auto && opt.maxLines > 1) {
               const choice = learning.choose(doc.languageId, opt.maxLines);
               feedback = { language: doc.languageId, group: choice.group };

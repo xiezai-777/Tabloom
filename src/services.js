@@ -77,6 +77,11 @@ function urls(input) {
 }
 // Repair only previously generated URLs, without rewriting SecretStorage on activation.
 function restoreProfile(p) {
+  if(p.url?.startsWith(deepSeekOrigin + "/")){
+    const migrate=id=>id==="deepseek-chat"?"deepseek-flash":id;
+    if(p.model==="deepseek-chat")p={...p,model:migrate(p.model)};
+    if(p.fastModel==="deepseek-chat")p={...p,fastModel:migrate(p.fastModel)};
+  }
   const url = deepSeekFimUrl(p);
   if (
     !url ||

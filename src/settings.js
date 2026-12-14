@@ -26,7 +26,7 @@ function settings(v, ws) {
         "diagnostics",
         "prefetch",
         "candidates",
-        "commentLines",
+        "commentLines","commentTokens",
         "systemPrompt",
       ].map((k) => [k, c.get(k)]),
     );

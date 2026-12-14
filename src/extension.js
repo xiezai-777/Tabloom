@@ -169,7 +169,7 @@ async function activate(context) {
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
     run: async (ctx, ctrl, onFirst) => {
-      const editOptions = { ...options(), timeout: 3, onFirst };
+      const editOptions = { ...options(), maxTokens:config().get("commentTokens"), timeout: 3, onFirst };
       return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);
     },
     auto: () => config().get("autoNext"),

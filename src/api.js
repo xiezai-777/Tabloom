@@ -57,7 +57,7 @@ function build(p, opt, context) {
     else headers.authorization = "Bearer " + key;
   }
   const completion = context.task !== "next-edit";
-  const stop = ["\n\n"];
+  const stop = opt.commentMode ? undefined : ["\n\n"];
   if (isFim(p, context) && protocol === "chat") {
     const body = {
       model,
@@ -363,7 +363,7 @@ async function complete(
         controller.signal.throwIfAborted();
         if (ctx.task !== "next-edit") {
           const stop = text.search(/\r?\n\r?\n/);
-          if (stop >= 0) {
+          if (!opt.commentMode && stop >= 0) {
             text = text.slice(0, stop);
             break;
           }
@@ -385,7 +385,7 @@ async function complete(
     if (ctx.task === "next-edit") return text;
     controller.signal.throwIfAborted();
     if (opt.commentText) return require("./cursor").commentText(text);
-    return clean(text.split(/\r?\n\r?\n/, 1)[0], ctx, opt.maxLines);
+    return clean(opt.commentMode ? text : text.split(/\r?\n\r?\n/, 1)[0], ctx, opt.maxLines);
   } catch (e) {
     if (timedOut) throw Error(phase + "超时（" + opt.timeout + " 秒）");
     if (e instanceof SyntaxError)

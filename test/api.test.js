@@ -837,7 +837,7 @@ test("activation repairs a saved DeepSeek connection and switches back to FIM af
   );
   assert.equal((await fx.ask())[0].insertText, "answer");
   assert.deepEqual(calls, [
-    [host + "/v1/chat/completions", true, 96],
+    [host + "/v1/chat/completions", true, 512],
     [host + "/beta/completions", false, 96],
   ]);
 });
@@ -865,4 +865,26 @@ test("changed suffix invalidates incremental suggestions; undo reuses identical 
   text="return ;"; fx.doc.version++;
   assert.equal((await fx.ask())[0].insertText,"first");
   assert.equal(fx.requests,2);
+});
+
+for(const protocol of ["fim","chat"])for(const stream of [true,false])
+test("comment code retains blank lines "+protocol+" stream="+stream,async t=>{
+ const raw="function total(a) {\n  const b = a * 2;\n\n  return b;\n}";
+ const fx=await fixture(t,async(req,res)=>{
+ let data="";for await(const chunk of req)data+=chunk;
+ const body=JSON.parse(data);
+ assert.equal(body.stop,undefined);
+ assert.equal(body.max_tokens??body.max_completion_tokens,512);
+ const obj={choices:[protocol==="fim"?{text:raw}:stream?{delta:{content:raw}}:{message:{content:raw}}]};
+ if(stream)res.writeHead(200,{"Content-Type":"text/event-stream"}).end("data: "+JSON.stringify(obj)+"\n\ndata: [DONE]\n\n");
+ else res.end(JSON.stringify(obj));
+ },protocol);
+ fx.settings.stream=stream;
+ fx.doc.getText=r=>"// sum\n".slice(r.start,r.end);
+ assert.equal((await fx.ask())[0].insertText,raw);
+});
+test("manual FIM requests just once even with three candidates",async t=>{
+ const fx=await fixture(t,["value"],"fim");fx.settings.candidates=3;
+ await fx.provider.provideInlineCompletionItems(fx.doc,7,{triggerKind:0},{onCancellationRequested:()=>({dispose(){}})});
+ assert.equal(fx.requests,1);
 });

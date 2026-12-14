@@ -14,7 +14,7 @@ const data = {
   base: origin,
   auth: "Bearer",
   key: "dummy",
-  model: "deepseek-chat",
+  model: "deepseek-flash",
 };
 const options = { maxTokens: 96, timeout: 2, stream: false };
 const code = { prefix: "let a = ", suffix: ";" };

@@ -4,7 +4,7 @@
   "description": "自定义模型与端点，支持 FIM、OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama。流式行内补全、跨文件上下文和下一处编辑预测。",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -28,7 +28,10 @@
     "onStartupFinished"
   ],
   "main": "./src/extension.js",
-  "repository": { "type": "git", "url": "https://github.com/xiezai-777/Tabloom.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiezai-777/Tabloom.git"
+  },
   "scripts": {
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies --allow-missing-repository"
@@ -266,7 +269,7 @@
         "tabloom.candidates": {
           "default": 1,
           "type": "integer",
-          "description": "手动请求时最多生成的候选数。",
+          "description": "手动 Chat 补全候选数。原生 FIM 仅请求一次。",
           "scope": "application",
           "minimum": 1,
           "maximum": 3
@@ -286,6 +289,14 @@
           "scope": "application",
           "maxLength": 4000,
           "editPresentation": "multilineText"
+        },
+        "tabloom.commentTokens": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192,
+          "default": 512,
+          "scope": "application",
+          "description": "注释生成代码和下一处编辑的输出 Token 上限。"
         }
       }
     },

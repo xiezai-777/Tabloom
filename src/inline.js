@@ -16,6 +16,7 @@ function recentCompletions() {
     get(key) {
       const entry = entries.get(key);
       if (!entry) return;
+      if (Date.now()-entry.time>15000) {entries.delete(key);return;}
       entries.delete(key);
       entries.set(key, entry);
       return entry;
@@ -23,7 +24,7 @@ function recentCompletions() {
     put(key, { doc, texts, feedback, expanded }) {
       if (!texts.length) return;
       entries.delete(key);
-      entries.set(key, { doc, texts, feedback, expanded });
+      entries.set(key, { doc, texts, feedback, expanded, time:Date.now() });
       if (entries.size > 50) entries.delete(entries.keys().next().value);
     },
     close(doc) {
@@ -73,7 +74,8 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
           !editor.selection.isEmpty
         )
           return v.commands.executeCommand("tab");
-        const item = job.items[0];
+        const item = job.presented;
+        if (!item) return v.commands.executeCommand("tab");
         cancel(job);
         const inserted = await editor.edit((edit) =>
           edit.insert(job.doc.positionAt(job.offset), item.insertText),
@@ -126,8 +128,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
       : undefined;
     current = undefined;
   }
-  // The editor may commit an older snapshot while a refresh is in transit.
-  // Append only the missing part of that exact, single insertion.
+  // A commit belongs to the snapshot returned to the editor, never a later chunk.
   if (v.commands.registerCommand)
     subscriptions.push(
       v.commands.registerCommand(
@@ -147,21 +148,8 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
             (!a.final && !a.text.startsWith(shown))
           )
             return;
-          if (a.final) return highlight(editor, a.start, a.end);
-          markCommit(a.doc, a.end);
-          if (a.text === shown) return highlight(editor, a.start, a.end);
-          const end = a.doc.positionAt(a.end);
-          const appended = await editor.edit(
-            (edit) => edit.insert(end, a.text.slice(shown.length)),
-            { undoStopBefore: false, undoStopAfter: true },
-          );
-          if (appended && a.doc.version === a.version + 1) {
-            markCommit(
-              a.doc,
-              a.end + insertedLength(a.doc, a.text.slice(shown.length)),
-            );
-            highlight(editor, a.start, committed.offset);
-          }
+          markCommit(a.doc,a.end);
+          highlight(editor,a.start,a.end);
         },
       ),
     );
@@ -343,7 +331,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         current.offset === offset &&
         valid(current)
       )
-        return visible(current.items);
+        { const items=visible(current.items); current.presented=selected?undefined:items[0];return items;}
       cancel();
       completed = undefined;
       const controller = new AbortController();
@@ -419,11 +407,12 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         () => finish([]),
       );
       const result = await first;
-      return token.isCancellationRequested ||
+      const visibleItems = token.isCancellationRequested ||
         controller.signal.aborted ||
         doc.version !== job.version
         ? []
         : visible(job.items || result);
+      job.presented=selected?undefined:visibleItems[0];return visibleItems;
     },
   };
 }

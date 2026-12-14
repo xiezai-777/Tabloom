@@ -92,8 +92,8 @@ async function benchmark(p, options, signal, progress) {
   const rows = [];
   for (const prefix of [
     "function add(a, b) {\n  return ",
-    "const double = x => ",
-    "const last = items => ",
+    "const total = orders.filter(o => o.paid).reduce((sum, o) => ",
+    "const byId = new Map(users.map(user => ",
   ]) {
     signal.throwIfAborted();
     const ctrl = new AbortController();
