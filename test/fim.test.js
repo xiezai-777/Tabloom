@@ -458,18 +458,29 @@ for (const route of ["native", "refresh gap"]) {
             this.insertText = t;
           }
         },
-        Range: class {},
+        Range: class {
+          constructor(start, end) {
+            this.span = [start, end];
+          }
+        },
       };
-      const provider = streamingProvider(v, [], async (d, p, c, ctrl, emit) => {
-        calls++;
-        if (calls > 1) return [];
-        controller = ctrl;
-        send = emit;
-        emit("fib");
-        return new Promise(
-          (resolve) => (ctrl.signal.onabort = () => resolve([])),
-        );
-      });
+      const flashes = [];
+      const provider = streamingProvider(
+        v,
+        [],
+        async (d, p, c, ctrl, emit) => {
+          calls++;
+          if (calls > 1) return [];
+          controller = ctrl;
+          send = emit;
+          emit("fib");
+          return new Promise(
+            (resolve) => (ctrl.signal.onabort = () => resolve([])),
+          );
+        },
+        undefined,
+        { motion: true, flash: (_, range) => flashes.push(range.span) },
+      );
       const ask = (triggerKind = 1) =>
         provider.provideInlineCompletionItems(
           doc,
@@ -488,6 +499,7 @@ for (const route of ["native", "refresh gap"]) {
         await commands["tabloom.acceptRefreshing"]();
         assert.equal(text, "fibonacci(n)");
       }
+      assert.deepEqual(flashes, [[0, text.length]]);
       assert(controller.signal.aborted);
       assert.deepEqual(await ask(), []);
       assert.equal(calls, 1);
@@ -537,4 +549,64 @@ test("column zero gives visible indented ghosts Tab priority only at that positi
   );
   assert.equal(binding.command, "editor.action.inlineSuggest.commit");
   assert.match(binding.when, /&& inlineSuggestionVisible/);
+});
+
+test("cached candidate highlights the actual CRLF insertion without a second edit", async () => {
+  const commands = {},
+    flashes = [],
+    feedback = [];
+  let change;
+  const doc = { version: 2, eol: 2, offsetAt: (x) => x, positionAt: (x) => x };
+  const editor = { document: doc, selection: { active: 5 } };
+  const v = {
+    window: { activeTextEditor: editor },
+    workspace: {
+      onDidChangeTextDocument: (fn) => {
+        change = fn;
+      },
+    },
+    commands: {
+      registerCommand: (id, fn) => {
+        commands[id] = fn;
+      },
+      executeCommand: (...args) => feedback.push(args),
+    },
+    Range: class {
+      constructor(a, b) {
+        this.span = [a, b];
+      }
+    },
+  };
+  const provider = streamingProvider(
+    v,
+    [],
+    async () => [
+      { insertText: "other" },
+      {
+        insertText: "a\nb",
+        command: { command: "tabloom.accepted", arguments: ["id"] },
+      },
+    ],
+    undefined,
+    {
+      motion: true,
+      flash: (_, r) => {
+        flashes.push(r.span);
+      },
+    },
+  );
+  const [, item] = await provider.provideInlineCompletionItems(
+    doc,
+    5,
+    {},
+    { onCancellationRequested: () => ({ dispose() {} }) },
+  );
+  doc.version++;
+  change({
+    document: doc,
+    contentChanges: [{ rangeOffset: 5, rangeLength: 0, text: "a\r\nb" }],
+  });
+  await commands[item.command.command](...item.command.arguments);
+  assert.deepEqual(flashes, [[5, 9]]);
+  assert.deepEqual(feedback, [["tabloom.accepted", "id"]]);
 });

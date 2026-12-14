@@ -258,6 +258,28 @@ async function activate(context) {
     () => panel?.update(),
   );
   const requests = require("./requests").connectionRequests();
+  const { visuals, latencyColor } = require("./visual");
+  const effects = visuals(v, subscriptions);
+  const latency = w.createStatusBarItem(v.StatusBarAlignment.Right, 51.5);
+  latency.command = "tabloom.menu";
+  let busy = false;
+  function waiting(signal) {
+    if (!effects.enabled || signal.aborted) return;
+    const timer = setTimeout(() => {
+      busy = signal;
+      render();
+    }, 150);
+    function stop() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      if (busy === signal) {
+        busy = false;
+        render();
+      }
+    }
+    signal.addEventListener("abort", stop, { once: true });
+    return stop;
+  }
   const status = w.createStatusBarItem(v.StatusBarAlignment.Right, 51);
   status.command = "tabloom.menu";
   function render() {
@@ -271,9 +293,17 @@ async function activate(context) {
           : (isFim(profile) ? "FIM" : "Chat") +
             " · " +
             profile.name.slice(0, 17) +
-            (stat.last != null ? " · " + stat.last + " ms" : "");
+            (!effects.enabled && stat.last != null
+              ? " · " + stat.last + " ms"
+              : "");
     status.text =
-      (running ? "$(sync~spin)" : failure ? "$(warning)" : "$(code)") +
+      (failure
+        ? "$(warning)"
+        : busy && effects.enabled
+          ? effects.motion
+            ? "$(loading~spin)"
+            : "$(loading)"
+          : "$(code)") +
       " Tabloom " +
       title;
     status.tooltip = profile
@@ -298,6 +328,18 @@ async function activate(context) {
           .join("\n")
       : "点击配置连接";
     status.show();
+    if (effects.enabled && !paused && !failure && stat?.last != null) {
+      latency.text = String(stat.last).padStart(5, "\u2007") + " ms";
+      latency.color = new v.ThemeColor(latencyColor(stat.last));
+      // Keep a readable text equivalent even on low-contrast status bars.
+      latency.tooltip =
+        stat.last +
+        " ms · " +
+        (stat.last > 1500 ? "较慢" : stat.last >= 800 ? "中等" : "较快") +
+        "\n" +
+        status.tooltip;
+      latency.show();
+    } else latency.hide();
   }
   function reset() {
     triggers.clear();
@@ -430,6 +472,7 @@ async function activate(context) {
       w.showInformationMessage(
         p.name + " · " + (Date.now() - start) + " ms · " + result.slice(0, 80),
       );
+      return true;
     } catch (e) {
       if (!ctrl.signal.aborted || e.name !== "AbortError") throw e;
     }
@@ -462,6 +505,7 @@ async function activate(context) {
     requests,
     state: () => state,
     stats: metrics.get,
+    effects,
     host:
       context.extension?.extensionKind === v.ExtensionKind?.Workspace &&
       (v.env?.remoteName || (v.env?.uiKind && v.env.uiKind === v.UIKind?.Web))
@@ -477,6 +521,7 @@ async function activate(context) {
   });
   subscriptions.push(
     status,
+    latency,
     requests,
     panel,
     {
@@ -487,7 +532,24 @@ async function activate(context) {
       },
     },
     ws.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("tabloom")) reset();
+      const visual = e.affectsConfiguration("tabloom.visualEffects");
+      if (visual || e.affectsConfiguration("workbench.reduceMotion")) {
+        effects.configure();
+        resetNext?.redraw?.();
+        render();
+        panel.update();
+      }
+      if (
+        e.affectsConfiguration("tabloom") &&
+        (!visual ||
+          Object.keys(
+            require("../package.json").contributes.configuration.properties,
+          ).some(
+            (key) =>
+              key !== "tabloom.visualEffects" && e.affectsConfiguration(key),
+          ))
+      )
+        reset();
       if (
         e.affectsConfiguration("github.copilot.enable") ||
         e.affectsConfiguration("github.copilot.nextEditSuggestions.enabled")
@@ -653,14 +715,15 @@ async function activate(context) {
   resetNext = require("./next").installNext({
     register,
     subscriptions,
+    effects,
     allowed: (doc) =>
       profile &&
       !paused &&
       ws.isTrusted &&
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
-    run: async (ctx, ctrl) => {
-      const editOptions = { ...options(), timeout: 3 };
+    run: async (ctx, ctrl, onFirst) => {
+      const editOptions = { ...options(), timeout: 3, onFirst };
       if (!isFim(profile) || profile.protocol !== "chat")
         return run(profile, editOptions, ctx, ctrl);
       // Next edit predicts JSON, which requires an instruction-capable endpoint.
@@ -822,6 +885,7 @@ async function activate(context) {
       running?.abort();
       const p = profile;
       running = controller;
+      let stopWaiting;
 
       const stale = () =>
         controller.signal.aborted ||
@@ -957,6 +1021,7 @@ async function activate(context) {
               feedback = { language: doc.languageId, group: choice.group };
               opt.maxLines = choice.maxLines;
             }
+            stopWaiting = waiting(controller.signal);
             texts = await smart.generate(
               count,
               texts || [],
@@ -972,6 +1037,7 @@ async function activate(context) {
                     {
                       ...opt,
                       variant,
+                      onFirst: stopWaiting,
                       onPartial: variant === 0 && opt.stream ? emit : undefined,
                     },
                     input,
@@ -1026,12 +1092,14 @@ async function activate(context) {
         return [];
       } finally {
         if (running === controller) {
+          stopWaiting?.();
           running = undefined;
           render();
         }
       }
     },
     triggers,
+    effects,
   );
   subscriptions.push(
     v.languages.registerInlineCompletionItemProvider(

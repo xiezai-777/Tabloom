@@ -48,7 +48,9 @@ function hint(text, error = false) {
   $("hint").textContent = text;
   $("hint").classList.toggle("error", error);
 }
-let testing = false;
+let testing = false,
+  effects = false,
+  lastCard;
 // Microsoft Codicons, @vscode/codicons 0.0.46-24, original SVG paths.
 // https://github.com/microsoft/vscode-codicons · CC BY 4.0
 // https://creativecommons.org/licenses/by/4.0/
@@ -154,7 +156,26 @@ function plot(values) {
   ]);
   const line = new Path2D();
   line.moveTo(...pts[0]);
-  for (const pt of pts.slice(1)) line.lineTo(...pt);
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i],
+      [prevX, prevY] = pts[i - 1];
+    const mid = (prevX + x) / 2;
+    if (effects) line.bezierCurveTo(mid, prevY, mid, y, x, y);
+    else line.lineTo(x, y);
+  }
+  if (effects) {
+    const area = new Path2D(line);
+    area.lineTo(pts.at(-1)[0], h);
+    area.lineTo(pts[0][0], h);
+    area.closePath();
+    const fill = c.createLinearGradient(0, 0, 0, h);
+    fill.addColorStop(0, color);
+    fill.addColorStop(1, "transparent");
+    c.fillStyle = fill;
+    c.globalAlpha = 0.24;
+    c.fill(area);
+    c.globalAlpha = 1;
+  }
   c.lineWidth = 4;
   c.lineJoin = "round";
   c.stroke(line);
@@ -203,6 +224,8 @@ function render() {
   for (const p of profiles) {
     const btn = el("button", "");
     btn.className = "entry" + (p.id === id ? " active" : "");
+    if (p.id === id && lastCard && lastCard !== id)
+      btn.classList.add("switched");
     btn.setAttribute("aria-pressed", String(p.id === id));
     const symbol = el("span", "");
     symbol.className = "symbol " + p.protocol;
@@ -223,6 +246,7 @@ function render() {
     };
     $("profiles").append(btn);
   }
+  lastCard = id;
   $("remove").hidden = $("test").hidden = !item;
   $("use").hidden = !item || id === active || dirty;
   $("test").disabled = dirty || testing || !!speedId;
@@ -323,6 +347,7 @@ function target() {
   ]);
 }
 function edit(p) {
+  $("test").classList.toggle("passed", false);
   clearSpeed();
   cancel();
   dirty = false;
@@ -409,6 +434,7 @@ function show(all = false) {
     b.onclick = () => {
       $("model").value = key;
       clearSpeed();
+      $("test").classList.toggle("passed", false);
       dirty = true;
       render();
       hide();
@@ -454,6 +480,7 @@ $("model").onkeydown = (e) => {
 };
 $("connection").oninput = (ev) => {
   if (confirmation) cancel();
+  $("test").classList.toggle("passed", false);
   dirty = true;
   clearSpeed();
   speedUI();
@@ -574,6 +601,7 @@ $("speed").onclick = () => {
   post("speed");
 };
 $("test").onclick = () => {
+  $("test").classList.toggle("passed", false);
   testing = true;
   render();
   post("test");
@@ -666,9 +694,14 @@ window.addEventListener("message", ({ data: m }) => {
   }
   if (m.type === "tested" || m.source === "test") {
     testing = false;
+    if (effects && m.type === "tested" && m.testedId === id && !dirty)
+      $("test").classList.add("passed");
     render();
   }
   if (m.type === "init" || m.type === "update") {
+    effects = !!m.effects;
+    document.body?.classList.toggle("motion", effects && !!m.motion);
+    if (!effects) $("test").classList.toggle("passed", false);
     $("host").hidden = !m.host;
     $("host").textContent = m.host || "";
     if (m.conflicts) renderConflicts(m.conflicts);

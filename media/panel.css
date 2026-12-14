@@ -152,3 +152,15 @@ kbd {font:inherit; white-space:nowrap}
 }
 #addressCheck {border-top:1px solid var(--rule); padding-top:8px}
 #addressDetail {white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 8px; line-height:1.6}
+
+#test.passed i svg {display:none}
+#test.passed i::before {
+  content:"✓"; width:16px; text-align:center;
+  color:var(--vscode-testing-iconPassed,var(--vscode-charts-green));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion #test.passed i::before {animation:check 160ms ease-out}
+  .motion .entry.switched {animation:selectCard 140ms ease-out}
+}
+@keyframes check {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+@keyframes selectCard {from {background-color:var(--vscode-list-hoverBackground); color:var(--vscode-list-hoverForeground,var(--vscode-foreground))}}

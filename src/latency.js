@@ -37,6 +37,7 @@ async function measure(p, opt, ctx, ctrl, record) {
       ctrl,
       () => {
         row.first ??= elapsed();
+        opt.onFirst?.();
       },
       () => {
         row.headers = elapsed();

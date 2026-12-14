@@ -38,7 +38,7 @@ function recentCompletions() {
 
 // VS Code consumes one result per provider call. Return the first usable token
 // immediately, then let refresh calls read snapshots without starting another fetch.
-function streamingProvider(v, subscriptions, produce, triggers) {
+function streamingProvider(v, subscriptions, produce, triggers, effects) {
   const w = v.window;
   let current,
     completed,
@@ -83,11 +83,20 @@ function streamingProvider(v, subscriptions, produce, triggers) {
           job.doc,
           job.offset + insertedLength(job.doc, item.insertText),
         );
+        highlight(editor, job.offset, committed.offset);
         const feedback = item.command?.arguments?.[2];
         if (feedback)
           void v.commands.executeCommand("tabloom.accepted", feedback);
       }),
     );
+  function highlight(editor, start, end) {
+    if (!effects?.motion) return;
+    const doc = editor.document;
+    effects.flash(
+      editor,
+      new v.Range(doc.positionAt(start), doc.positionAt(end)),
+    );
+  }
   function insertedLength(doc, text) {
     return doc.eol === 2 ? text.replace(/\n/g, "\r\n").length : text.length;
   }
@@ -135,21 +144,24 @@ function streamingProvider(v, subscriptions, produce, triggers) {
             editor?.document !== a.doc ||
             a.doc.version !== a.version ||
             a.inserted !== shown ||
-            !a.text.startsWith(shown)
+            (!a.final && !a.text.startsWith(shown))
           )
             return;
+          if (a.final) return highlight(editor, a.start, a.end);
           markCommit(a.doc, a.end);
-          if (a.text === shown) return;
+          if (a.text === shown) return highlight(editor, a.start, a.end);
           const end = a.doc.positionAt(a.end);
           const appended = await editor.edit(
             (edit) => edit.insert(end, a.text.slice(shown.length)),
             { undoStopBefore: false, undoStopAfter: true },
           );
-          if (appended && a.doc.version === a.version + 1)
+          if (appended && a.doc.version === a.version + 1) {
             markCommit(
               a.doc,
               a.end + insertedLength(a.doc, a.text.slice(shown.length)),
             );
+            highlight(editor, a.start, committed.offset);
+          }
         },
       ),
     );
@@ -244,8 +256,10 @@ function streamingProvider(v, subscriptions, produce, triggers) {
         id: job.id,
         doc: e.document,
         version: e.document.version,
+        start: change.rangeOffset,
         inserted: change.text.replace(/\r\n/g, "\n"),
         end: change.rangeOffset + change.text.length,
+        final: job.final,
         text,
       };
     }
@@ -368,7 +382,17 @@ function streamingProvider(v, subscriptions, produce, triggers) {
         sub.dispose();
         if (!valid(job)) return cancel(job);
         if (!job.items) {
-          current = undefined;
+          // Cached and non-streaming results have no emit() snapshot.
+          if (effects?.motion && items.length) {
+            for (const item of items)
+              item.command = acceptCommand(
+                item.insertText,
+                item.command?.arguments?.[0],
+              );
+            job.items = items;
+            retire(job);
+            completed.final = true;
+          } else current = undefined;
           resolve(items);
           return;
         }

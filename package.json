@@ -4,7 +4,7 @@
   "description": "自定义模型与端点，支持 FIM、OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama。流式行内补全、跨文件上下文和下一处编辑预测。",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -172,6 +172,12 @@
           "default": 30,
           "description": "请求超时时间（秒）。",
           "scope": "application"
+        },
+        "tabloom.visualEffects": {
+          "scope": "application",
+          "type": "boolean",
+          "default": true,
+          "description": "显示补全插入高亮、请求状态、延迟颜色、下一处编辑标记和面板动效。遵循工作台的减少动态效果设置。"
         },
         "tabloom.stream": {
           "type": "boolean",

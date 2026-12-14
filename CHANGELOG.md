@@ -1,3 +1,19 @@
+# Tabloom 1.4.1
+
+- 接受补全后短暂高亮插入内容，保留 VS Code 原生行内建议和流式 Tab 接受。
+- 等待首字超过 150 毫秒时显示加载图标，按耗时为延迟数字着色。
+- 下一处编辑用虚线标出目标，跳转时短暂高亮。自动预览在 15 秒后过期。
+- 平滑面板延迟曲线，增加连接测试成功提示和卡片切换过渡。
+- 新增默认开启的 `tabloom.visualEffects`。动画遵循 `workbench.reduceMotion`，面板同时遵循系统减少动态效果偏好。
+
+## English
+
+- Briefly highlight accepted text while keeping native inline suggestions and streaming Tab acceptance.
+- Show a loading icon after 150 ms without a first token and color the latency readout by duration.
+- Outline the next edit and highlight it on navigation. Automatic previews expire after 15 seconds.
+- Smooth the latency chart and add feedback for connection tests and profile changes.
+- Toggle feedback with `tabloom.visualEffects` (on by default). Animations respect `workbench.reduceMotion` and the dashboard also honors the system motion preference.
+
 # Tabloom 1.4.0
 
 - 新增 FIM 预设、流式补全、低延迟模型和分模式耗时统计。

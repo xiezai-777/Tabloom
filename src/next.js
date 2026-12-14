@@ -28,26 +28,73 @@ async function requestEdit(run, ctx, parent) {
     }
   }
 }
-function installNext({ register, subscriptions, allowed, run, auto, notify }) {
+function installNext({
+  register,
+  subscriptions,
+  allowed,
+  run,
+  auto,
+  notify,
+  effects,
+}) {
   const w = v.window;
   let pending, ctrl, timer, recent;
-  const mark = w.createTextEditorDecorationType({
+  let expiry, cancelFlash, predicting;
+  const target = w.createTextEditorDecorationType({
+    borderStyle: "dashed",
+    borderWidth: "1px",
+    borderColor: new v.ThemeColor("charts.blue"),
+    rangeBehavior: v.DecorationRangeBehavior.ClosedClosed,
+  });
+  const label = {
     isWholeLine: true,
-    backgroundColor: new v.ThemeColor("diffEditor.insertedTextBackground"),
     after: {
       margin: "0 0 0 2em",
       color: new v.ThemeColor("editorCodeLens.foreground"),
     },
+  };
+  const plain = w.createTextEditorDecorationType(label);
+  const original = w.createTextEditorDecorationType({
+    ...label,
+    backgroundColor: new v.ThemeColor("diffEditor.insertedTextBackground"),
   });
   const action = w.createStatusBarItem(v.StatusBarAlignment.Right, 52);
   action.command = "tabloom.review";
+  function redraw() {
+    if (predicting)
+      action.text = (effects.motion ? "$(sync~spin)" : "$(sync)") + " 正在预测";
+    if (!pending || pending.reviewing) return;
+    const { editor, range, line, after } = pending;
+    if (pending.mark) editor.setDecorations(pending.mark, []);
+    pending.mark = effects.enabled ? plain : original;
+    editor.setDecorations(pending.mark, [
+      {
+        range: editor.document.lineAt(line - 1).range,
+        renderOptions: {
+          after: {
+            contentText: "→ " + (after.trim().slice(0, 100) || "清空此行"),
+          },
+        },
+      },
+    ]);
+    editor.setDecorations(target, effects.enabled ? [range] : []);
+    clearTimeout(expiry);
+    if (effects.enabled) expiry = setTimeout(reset, 15000);
+  }
+  reset.redraw = redraw;
   function reset() {
+    clearTimeout(expiry);
+    clearTimeout(predicting);
+    predicting = undefined;
+    cancelFlash?.();
+    cancelFlash = undefined;
+    if (pending) pending.editor.setDecorations(target, []);
     if (pending)
       v.commands.executeCommand("setContext", "tabloom.hasEdit", false);
     clearTimeout(timer);
     ctrl?.abort();
     ctrl = null;
-    if (pending) pending.editor.setDecorations(mark, []);
+    if (pending) pending.editor.setDecorations(pending.mark, []);
     pending = null;
     action.hide();
     recent = null;
@@ -68,20 +115,29 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
       reset();
       return w.showInformationMessage("没有可用建议，或文档已变化");
     }
+    clearTimeout(expiry);
+    p.reviewing = true;
+    p.editor.setDecorations(target, []);
     const range = p.editor.document.lineAt(p.line - 1).range;
     p.editor.revealRange(
       range,
       v.TextEditorRevealType.InCenterIfOutsideViewport,
     );
+    cancelFlash = effects.flash(p.editor, p.range);
     const choice = await w.showInformationMessage(
       "替换第 " + p.line + " 行？",
       { modal: true, detail: "原文\n" + p.before + "\n\n建议\n" + p.after },
       "应用",
     );
-    if (!valid(p)) return;
+    if (pending !== p) return;
+    const current = valid(p);
     reset();
-    if (choice && !(await p.editor.edit((b) => b.replace(range, p.after))))
-      w.showWarningMessage("文档已变化，未应用建议");
+    if (!current) return;
+    if (!choice) return;
+    if (!(await p.editor.edit((b) => b.replace(range, p.after))))
+      return w.showWarningMessage("文档已变化，未应用建议");
+    if (p.editor.document.version === p.version + 1)
+      effects.flash(p.editor, p.inserted);
   }
   async function predict(manual) {
     if (manual && pending && valid(pending)) return review();
@@ -118,11 +174,23 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
     };
     const req = (ctrl = new AbortController());
     if (manual) {
-      action.text = "$(sync~spin) 正在预测";
-      action.show();
+      predicting = setTimeout(() => {
+        redraw();
+        action.show();
+      }, 150);
     }
     try {
-      const raw = await requestEdit(run, ctx, req);
+      const first = () => {
+        if (ctrl !== req || !predicting) return;
+        clearTimeout(predicting);
+        predicting = undefined;
+        action.hide();
+      };
+      const raw = await requestEdit(
+        (input, child) => run(input, child, first),
+        ctx,
+        req,
+      );
       if (
         req.signal.aborted ||
         editor !== w.activeTextEditor ||
@@ -130,22 +198,33 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
       )
         return;
       const edit = parseEdit(raw || "{}", ctx);
+      notify?.("");
       if (!edit) {
         if (manual) w.showInformationMessage("没有可预测的下一处编辑");
         return;
       }
-      pending = { editor, version, ...edit };
-      editor.setDecorations(mark, [
-        {
-          range: doc.lineAt(edit.line - 1).range,
-          renderOptions: {
-            after: {
-              contentText:
-                "→ " + (edit.after.trim().slice(0, 100) || "清空此行"),
-            },
-          },
-        },
-      ]);
+      clearTimeout(predicting);
+      predicting = undefined;
+      const { before, after, line } = edit;
+      let start = 0,
+        tail = 0;
+      while (start < before.length && before[start] === after[start]) start++;
+      while (
+        tail < Math.min(before.length, after.length) - start &&
+        before.at(-tail - 1) === after.at(-tail - 1)
+      )
+        tail++;
+      const span = (text) =>
+        new v.Range(line - 1, start, line - 1, text.length - tail);
+      const changed = span(before);
+      pending = {
+        editor,
+        version,
+        ...edit,
+        range: changed.isEmpty ? doc.lineAt(line - 1).range : changed,
+        inserted: span(after),
+      };
+      redraw();
       action.text = "$(arrow-right) 第 " + edit.line + " 行 · 预览修改";
       action.tooltip = "点击对比并决定是否应用，Esc 忽略";
       action.show();
@@ -163,14 +242,21 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
       }
     } finally {
       if (ctrl === req) {
+        clearTimeout(predicting);
+        predicting = undefined;
         ctrl = null;
         if (!pending) action.hide();
       }
     }
   }
   subscriptions.push(
-    mark,
+    target,
+    plain,
+    original,
     action,
+    v.workspace.onDidCloseTextDocument((doc) => {
+      if (pending?.editor.document === doc) reset();
+    }),
     w.onDidChangeActiveTextEditor(reset),
     v.workspace.onDidChangeTextDocument((e) => {
       if (

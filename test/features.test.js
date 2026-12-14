@@ -209,10 +209,21 @@ test("length preference responds to per-language feedback; reset discards counts
   learning.clear();
   assert.equal(learning.choose("java", 4).maxLines, 4);
 });
-for (const scenario of ["approve", "cancel", "stale"])
-  test("NES preview " + scenario, async () => {
+for (const scenario of [
+  "approve",
+  "cancel",
+  "stale",
+  "typing",
+  "expiry",
+  "dismiss",
+])
+  test("NES preview " + scenario, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let changed;
     const actions = {},
-      applied = [];
+      applied = [],
+      flashes = [],
+      marks = [];
     const editor = {
       document: {
         version: 5,
@@ -221,17 +232,20 @@ for (const scenario of ["approve", "cancel", "stale"])
         languageId: "js",
       },
       selection: { active: { line: 0, character: 1 } },
-      setDecorations() {},
+      setDecorations(type, ranges) {
+        if (type.borderStyle) marks.push(ranges);
+      },
       revealRange() {},
       edit(fn) {
         fn({ replace: (range, text) => applied.push(text) });
+        editor.document.version++;
         return true;
       },
     };
     const v = {
       window: {
         activeTextEditor: editor,
-        createTextEditorDecorationType: () => ({}),
+        createTextEditorDecorationType: (opts) => opts,
         createStatusBarItem: () => ({ show() {}, hide() {} }),
         onDidChangeActiveTextEditor() {},
         showInformationMessage: async () => {
@@ -241,7 +255,18 @@ for (const scenario of ["approve", "cancel", "stale"])
         showErrorMessage: (e) => assert.fail(e),
       },
       commands: { executeCommand() {} },
-      workspace: { onDidChangeTextDocument() {} },
+      workspace: {
+        onDidChangeTextDocument(fn) {
+          changed = fn;
+        },
+        onDidCloseTextDocument() {},
+      },
+      DecorationRangeBehavior: { ClosedClosed: 1 },
+      Range: class {
+        constructor(l, start, r, end) {
+          this.span = [start, end];
+        }
+      },
       ThemeColor: class {},
       StatusBarAlignment: { Right: 1 },
       TextEditorRevealType: { InCenterIfOutsideViewport: 1 },
@@ -253,13 +278,49 @@ for (const scenario of ["approve", "cancel", "stale"])
       require("node:fs").readFileSync(require.resolve("../src/next"), "utf8"),
     )(m, (id) => (id === "vscode" ? v : require("../src/services")));
     m.exports.installNext({
+      auto: () => true,
+      effects: {
+        enabled: true,
+        motion: true,
+        flash: (_, range) => {
+          flashes.push(range.span);
+        },
+      },
       register: (id, fn) => (actions[id] = fn),
       allowed: () => true,
       subscriptions: [],
       run: async () =>
         JSON.stringify({ line: 1, before: "old()", after: "new()" }),
     });
-    await actions.next();
+    const manual = ["approve", "cancel", "stale"].includes(scenario);
+    if (manual) await actions.next();
+    else {
+      const type = () =>
+        changed({
+          document: editor.document,
+          contentChanges: [{ text: "x", range: { start: { line: 0 } } }],
+        });
+      type();
+      t.mock.timers.tick(1600);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(marks.at(-1).length, 1);
+      if (scenario === "expiry") t.mock.timers.tick(15000);
+      else if (scenario === "dismiss") actions.dismiss();
+      else type();
+    }
+    assert.deepEqual(marks[0][0].span, [0, 3]);
+    assert.deepEqual(marks.at(-1), []);
+    assert.deepEqual(
+      flashes,
+      !manual
+        ? []
+        : scenario === "approve"
+          ? [
+              [0, 3],
+              [0, 3],
+            ]
+          : [[0, 3]],
+    );
     assert.deepEqual(applied, scenario === "approve" ? ["new()"] : []);
   });
 

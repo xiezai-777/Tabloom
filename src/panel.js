@@ -18,6 +18,8 @@ function dashboard(api) {
       type: reason,
       active,
       host: api.host,
+      effects: api.effects?.enabled,
+      motion: api.effects?.motion,
       profiles: profiles.map((p) => ({
         ...publicInfo(p),
         stats: api.stats(p),
@@ -111,8 +113,9 @@ function dashboard(api) {
             return;
           }
           case "test":
-            if (old) await api.test(old);
-            send("tested");
+            send("tested", {
+              testedId: old && (await api.test(old)) ? old.id : undefined,
+            });
             return;
           case "models":
           case "save": {

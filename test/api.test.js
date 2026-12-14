@@ -206,15 +206,25 @@ async function fixture(t, outputs, protocol = "responses", initial) {
     },
     workspace: {
       isTrusted: true,
+      onDidCloseTextDocument() {},
       onDidChangeTextDocument: (fn) => {
         called.push(fn);
       },
       getConfiguration: () => ({ get: (k) => settings[k] }),
       onDidChangeConfiguration: () => {},
     },
+    ThemeColor: class {
+      constructor(id) {
+        this.id = id;
+      }
+    },
+    DecorationRangeBehavior: { ClosedClosed: 1 },
     window: {
+      createTextEditorDecorationType: () => ({}),
+      onDidChangeActiveTextEditor() {},
+      onDidChangeTextEditorSelection() {},
       createStatusBarItem: (_, priority) =>
-        priority === 51 ? (status = { show() {} }) : { show() {} },
+        priority === 51 ? (status = { show() {} }) : { show() {}, hide() {} },
       showQuickPick: async (list) =>
         list.find((x) => x.id === protocol) || list[0],
       showInputBox: async () => inputs.shift(),
@@ -260,7 +270,9 @@ async function fixture(t, outputs, protocol = "responses", initial) {
         : id === "./next"
           ? { installNext: () => () => {} }
           : id.startsWith(".")
-            ? require("node:module").createRequire(require.resolve("../src/extension"))(id)
+            ? require("node:module").createRequire(
+                require.resolve("../src/extension"),
+              )(id)
             : require(id),
   );
   await mod.exports.activate({
@@ -742,4 +754,40 @@ test("cache hit clears the last failure without an extra request", async (t) => 
   assert.equal((await fx.ask()).length, 1);
   assert.doesNotMatch(fx.status.text, /请求失败/);
   assert.equal(fx.requests, 2);
+});
+
+test("slow request spins only until first stream token, cancellation clears it", async (t) => {
+  let ready;
+  const connected = new Promise((resolve) => {
+    ready = resolve;
+  });
+  const fx = await fixture(t, (_, res) => ready(res));
+  const result = fx.ask();
+  const res = await connected;
+  assert.doesNotMatch(fx.status.text, /spin/);
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  assert.match(fx.status.text, /loading~spin/);
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  res.write('data: {"type":"response.output_text.delta","delta":"abc"}\n\n');
+  assert.equal((await result)[0].insertText, "abc");
+  assert.doesNotMatch(fx.status.text, /spin|失败/);
+  fx.provider.cancel();
+  res.end();
+  assert.equal(fx.requests, 1);
+});
+
+test("cancelling while waiting clears the spinner without a failure", async (t) => {
+  let ready;
+  const connected = new Promise((resolve) => {
+    ready = resolve;
+  });
+  const fx = await fixture(t, (_, res) => ready(res));
+  const result = fx.ask();
+  const res = await connected;
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  assert.match(fx.status.text, /loading~spin/);
+  fx.provider.cancel();
+  assert.doesNotMatch(fx.status.text, /spin|失败/);
+  res.end();
+  assert.deepEqual(await result, []);
 });
