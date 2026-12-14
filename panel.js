@@ -17,6 +17,7 @@ function dashboard(api) {
         stats: api.stats(p),
       })),
       prefs: api.options(),
+      conflicts: api.conflicts.info(),
       defaultPrompt: require("./smart").DEFAULT_PROMPT,
     });
   }
@@ -50,6 +51,13 @@ function dashboard(api) {
         panel.webview.postMessage({ type, seq: msg.seq, ...extra });
       try {
         switch (msg.type) {
+          case "copilotLink":
+            try {
+              await api.conflicts.setLinked(msg.data);
+            } finally {
+              update();
+            }
+            return;
           case "forget":
             await api.forget();
             return send("notice", { text: "已重置" });

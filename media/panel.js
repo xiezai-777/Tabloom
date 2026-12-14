@@ -409,7 +409,7 @@ $("test").onclick = () => {
 $("forget").onclick = () => post("forget");
 const prefs = [];
 for (const name of ["prefs", "smartForm"]) {
-  const fields = Array.from($(name).querySelectorAll("input,select,textarea"));
+  const fields = Array.from($(name).querySelectorAll("input:not(#copilotLink),select,textarea"));
   prefs.push(...fields);
   $(name).onsubmit = (e) => {
     e.preventDefault();
@@ -432,6 +432,17 @@ function costs() {
   $("extra").hidden = Number($("candidates").value) <= 1;
 }
 $("candidates").onchange = costs;
+$("copilotLink").onchange = () => {
+  $("copilotLink").disabled = true;
+  post("copilotLink", $("copilotLink").checked);
+};
+function renderConflicts({ linked, found, status, others }) {
+  $("copilotLink").checked = linked;
+  $("copilotLink").disabled = !found && !linked;
+  $("copilotStatus").textContent = status;
+  $("otherProviders").hidden = !others.length;
+  $("otherProviders").textContent = "其他补全扩展：" + others.join("、");
+}
 let initialized = false;
 window.addEventListener("message", ({ data: m }) => {
   if (m.type === "tested" || m.source === "test") {
@@ -439,6 +450,7 @@ window.addEventListener("message", ({ data: m }) => {
     render();
   }
   if (m.type === "init" || m.type === "update") {
+    if (m.conflicts) renderConflicts(m.conflicts);
     profiles = m.profiles;
     active = m.active;
     if (m.type === "init") {

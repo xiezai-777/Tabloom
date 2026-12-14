@@ -127,6 +127,7 @@ async function setup(old) {
   );
   if (ok) return { url, protocol, model: model.trim(), auth, key };
 }
+let conflicts;
 async function activate(context) {
   const { secrets, globalState, subscriptions } = context;
   const { randomUUID } = require("node:crypto");
@@ -169,6 +170,11 @@ async function activate(context) {
     panel,
     resetNext,
     speculative;
+  conflicts = require("./conflicts").createConflicts(
+    v, globalState,
+    () => !!profile && !paused && ws.isTrusted && config().get("auto"),
+    () => panel?.update(),
+  );
   const tests = new Set();
   const status = w.createStatusBarItem(v.StatusBarAlignment.Right, 51);
   status.command = "tabloom.menu";
@@ -218,12 +224,13 @@ async function activate(context) {
     state = next;
     profile = state.profiles.find((p) => p.id === state.active);
     reset();
+    return conflicts.refresh();
   }
   async function persist(profiles, active) {
     const next = { profiles, active };
     if (profiles.length) await secrets.store(storage, JSON.stringify(next));
     else await secrets.delete(storage);
-    load(next);
+    await load(next);
   }
   async function save(p, approved = false) {
     if (
@@ -245,6 +252,7 @@ async function activate(context) {
     await persist([...list, p], p.id);
     paused = false;
     await globalState.update("paused", false);
+    await conflicts.refresh();
     reset();
     return true;
   }
@@ -338,6 +346,7 @@ async function activate(context) {
         await config().update(k, value, v.ConfigurationTarget.Global);
   }
   panel = require("./panel").dashboard({
+    conflicts,
     state: () => state,
     stats: metrics.get,
     options,
@@ -361,11 +370,16 @@ async function activate(context) {
     },
     ws.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("tabloom")) reset();
+      if (e.affectsConfiguration("github.copilot.enable") ||
+          e.affectsConfiguration("github.copilot.nextEditSuggestions.enabled"))
+        conflicts.settingsChanged();
+      if (e.affectsConfiguration("tabloom.auto")) conflicts.refresh();
     }),
     secrets.onDidChange(async (e) => {
       if (e.key === storage) load(decode(await secrets.get(storage)));
     }),
   );
+  if (v.extensions) subscriptions.push(v.extensions.onDidChange(conflicts.refresh));
   for (const action of [
     "acceptNextLine",
     "acceptNextWord",
@@ -478,6 +492,7 @@ async function activate(context) {
     paused = !paused;
     reset();
     await globalState.update("paused", paused);
+    await conflicts.refresh();
     await commands.executeCommand("editor.action.inlineSuggest.hide");
   });
   register("test", () => test(profile));
@@ -791,5 +806,9 @@ async function activate(context) {
     ),
   );
   render();
+  await conflicts.refresh();
 }
-module.exports = { activate };
+function deactivate() {
+  return conflicts?.shutdown();
+}
+module.exports = { activate, deactivate };

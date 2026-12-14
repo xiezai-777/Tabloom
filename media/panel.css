@@ -289,3 +289,8 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) #connection #key {
   #connection input:not([type=checkbox]), #connection select { margin-top: 4px; }
   .advanced summary { padding-block: 8px; }
 }
+
+.conflicts .option { justify-content: space-between; }
+.conflicts .option:has(:disabled) { cursor: default; }
+.conflicts input:disabled { opacity: .55; cursor: default; }
+#otherProviders { margin: 4px; color: var(--muted); overflow-wrap: anywhere; }
