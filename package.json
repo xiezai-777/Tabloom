@@ -4,7 +4,7 @@
   "description": "自选 API 或本地 Ollama 模型。用注释生成代码，参考跨文件上下文和项目风格补全，预测下一处编辑。",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.3.4",
+  "version": "1.3.3",
   "engines": {
     "vscode": "^1.96.0"
   },
