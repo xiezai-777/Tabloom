@@ -1,0 +1,795 @@
+"use strict";
+const v = require("vscode");
+const { endpoint } = require("./api");
+const { window: w, workspace: ws, commands } = v;
+const names = {
+  responses: "OpenAI Responses",
+  chat: "OpenAI Chat Completions",
+  messages: "Anthropic Messages",
+  ollama: "Ollama",
+};
+const storage = "tabloom.connection.v1";
+const config = () => ws.getConfiguration("tabloom");
+function options() {
+  const c = config();
+  return Object.fromEntries(
+    [
+      "prefix",
+      "suffix",
+      "delay",
+      "maxLines",
+      "maxTokens",
+      "stream",
+      "timeout",
+      "reasoning",
+      "legacyTokens",
+      "excludedLanguages",
+      "auto",
+      "autoNext",
+      "adaptive",
+      "crossFile",
+      "incremental",
+      "smartTrigger",
+      "style",
+      "commentCode",
+      "diagnostics",
+      "prefetch",
+      "candidates",
+      "commentLines",
+      "systemPrompt",
+    ].map((k) => [k, c.get(k)]),
+  );
+}
+function excluded(doc, opt) {
+  return (
+    opt.excludedLanguages.includes(doc.languageId) ||
+    /(?:^|[\\/])(?:\.env(?:\..*)?|\.npmrc|\.netrc|id_(?:rsa|ed25519|ecdsa|dsa)|.*\.(?:pem|p12|pfx|key))$/i.test(
+      doc.fileName,
+    )
+  );
+}
+async function setup(old) {
+  const pick = await w.showQuickPick(
+    Object.entries(names).map(([id, label]) => ({ id, label })),
+    { title: "1/5 · 选择补全协议" },
+  );
+  if (!pick) return;
+  const protocol = pick.id;
+  const input = (title, value, prompt, extra = {}) =>
+    w.showInputBox({ title, value, prompt, ignoreFocusOut: true, ...extra });
+  const address = await input(
+    "2/5 · 请求地址",
+    old?.protocol === protocol
+      ? old.url
+      : protocol === "ollama"
+        ? "http://127.0.0.1:11434"
+        : "",
+    "完整 URL 或以 /v1 结尾的基础地址。请勿在 URL 中填写密钥。",
+    {
+      validateInput: (s) => {
+        try {
+          endpoint(s, protocol);
+        } catch {
+          return "请输入有效的 HTTPS 或本机 HTTP 地址";
+        }
+      },
+    },
+  );
+  if (!address) return;
+  const url = endpoint(address, protocol);
+  const model = await input(
+    "3/5 · 模型 ID",
+    old?.model || "",
+    "填写供应商提供的准确模型名称",
+    { validateInput: (s) => (s.trim() ? null : "请输入模型 ID") },
+  );
+  if (!model) return;
+  const auth = await w.showQuickPick(
+    protocol === "ollama"
+      ? ["无认证", "Bearer", "x-api-key"]
+      : protocol === "messages"
+        ? ["x-api-key", "Bearer", "无认证"]
+        : ["Bearer", "x-api-key", "无认证"],
+    { title: "4/5 · 认证方式" },
+  );
+  if (!auth) return;
+  let key = "";
+  if (auth !== "无认证") {
+    const keep =
+      old?.url === url &&
+      old.protocol === protocol &&
+      old.auth === auth &&
+      old.key;
+    const value = await input(
+      "5/5 · API Key",
+      "",
+      keep
+        ? "留空沿用此地址的密钥，或输入新密钥"
+        : "仅填密钥，不含 Bearer 前缀",
+      {
+        password: true,
+        validateInput: (s) => (keep || s.trim() ? null : "请输入密钥"),
+      },
+    );
+    if (value === undefined) return;
+    key = value.trim() || old.key;
+  }
+  const ok = await w.showWarningMessage(
+    "启用 " + model.trim() + "？",
+    {
+      modal: true,
+      detail:
+        "补全时会向 " +
+        url +
+        " 发送当前文件的光标前后代码和语言 ID，可能产生费用。请确认地址可信。",
+    },
+    "保存并启用",
+  );
+  if (ok) return { url, protocol, model: model.trim(), auth, key };
+}
+async function activate(context) {
+  const { secrets, globalState, subscriptions } = context;
+  const { randomUUID } = require("node:crypto");
+  const { measurements, listModels } = require("./services");
+  const metrics = measurements();
+  const { learn, snippets } = require("./adapt");
+  const learning = learn(globalState);
+  const acceptance = new Map();
+  const forget = async () => {
+    acceptance.clear();
+    await learning.clear();
+    reset();
+  };
+  registerLearning();
+  function registerLearning() {
+    subscriptions.push(
+      commands.registerCommand("tabloom.accepted", (id) => {
+        const a = acceptance.get(id);
+        if (!a || !config().get("adaptive")) return;
+        acceptance.delete(id);
+        return learning.accepted(a.language, a.group);
+      }),
+    );
+  }
+  const decode = (s) => {
+    const x = JSON.parse(s || "null");
+    if (!x) return { profiles: [], active: null };
+    if (x.profiles) return x;
+    return {
+      profiles: [{ ...x, id: "legacy", name: new URL(x.url).host }],
+      active: "legacy",
+    };
+  };
+  let state = decode(await secrets.get(storage)),
+    profile = state.profiles.find((p) => p.id === state.active);
+  let paused = globalState.get("paused", false),
+    running,
+    failure = "",
+    cache,
+    panel,
+    resetNext,
+    speculative;
+  const tests = new Set();
+  const status = w.createStatusBarItem(v.StatusBarAlignment.Right, 51);
+  status.command = "tabloom.menu";
+  function render() {
+    const stat = profile && metrics.get(profile);
+    const title = !profile
+      ? "配置"
+      : paused
+        ? "暂停"
+        : failure
+          ? "请求失败"
+          : profile.name.slice(0, 17) +
+            (stat.last != null ? " · " + stat.last + " ms" : "");
+    status.text =
+      (running ? "$(sync~spin)" : failure ? "$(warning)" : "$(code)") +
+      " Tabloom " +
+      title;
+    status.tooltip = profile
+      ? [
+          names[profile.protocol] + " · " + profile.model,
+          "本次会话最近 " +
+            stat.count +
+            " 次 · 平均 " +
+            (stat.avg ?? "—") +
+            " ms · P95 " +
+            (stat.p95 ?? "—") +
+            " ms",
+          failure,
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : "点击配置连接";
+    status.show();
+  }
+  function reset() {
+    stopAhead();
+    running?.abort();
+    running = undefined;
+    cache = undefined;
+    failure = "";
+    for (const ctrl of tests) ctrl.abort();
+    resetNext?.();
+    render();
+    panel?.update();
+  }
+  function load(next) {
+    state = next;
+    profile = state.profiles.find((p) => p.id === state.active);
+    reset();
+  }
+  async function persist(profiles, active) {
+    const next = { profiles, active };
+    if (profiles.length) await secrets.store(storage, JSON.stringify(next));
+    else await secrets.delete(storage);
+    load(next);
+  }
+  async function save(p, approved = false) {
+    if (
+      !approved &&
+      !(await w.showWarningMessage(
+        "保存并启用 " + p.model + "？",
+        {
+          modal: true,
+          detail:
+            "补全将向 " +
+            p.url +
+            " 发送光标附近代码，可能产生费用。请确认地址可信。",
+        },
+        "保存并启用",
+      ))
+    )
+      return false;
+    const list = state.profiles.filter((x) => x.id !== p.id);
+    await persist([...list, p], p.id);
+    paused = false;
+    await globalState.update("paused", false);
+    reset();
+    return true;
+  }
+  async function select(id) {
+    if (!state.profiles.some((x) => x.id === id)) return;
+    await persist(state.profiles, id);
+    await commands.executeCommand("editor.action.inlineSuggest.hide");
+  }
+  async function remove(p) {
+    if (
+      !(await w.showWarningMessage(
+        "删除连接 " + p.name + " 和对应密钥？",
+        { modal: true },
+        "删除",
+      ))
+    )
+      return;
+    metrics.clear();
+    await persist(
+      state.profiles.filter((x) => x.id !== p.id),
+      p.id === state.active ? null : state.active,
+    );
+    panel.update("init");
+  }
+  const register = (id, fn) =>
+    subscriptions.push(
+      commands.registerCommand("tabloom." + id, async (...args) => {
+        try {
+          return await fn(...args);
+        } catch (e) {
+          w.showErrorMessage("Tabloom · " + e.message);
+        }
+      }),
+    );
+  async function run(p, opt, ctx, ctrl) {
+    try {
+      return await metrics.run(p, opt, ctx, ctrl);
+    } finally {
+      render();
+      panel?.update();
+    }
+  }
+  async function test(p) {
+    if (!p) return panel.open();
+    const ctrl = new AbortController();
+    tests.add(ctrl);
+    const start = Date.now();
+    try {
+      const result = await run(
+        p,
+        options(),
+        {
+          language: "javascript",
+          prefix: "function add(a, b) {\n  return ",
+          suffix: ";\n}",
+        },
+        ctrl,
+      );
+      if (!result)
+        throw Error("没有收到建议，请检查模型、推理强度或 token 预算");
+      failure = "";
+      render();
+      w.showInformationMessage(
+        p.name + " · " + (Date.now() - start) + " ms · " + result.slice(0, 80),
+      );
+    } finally {
+      tests.delete(ctrl);
+    }
+  }
+  async function prefs(values) {
+    const props =
+      require("./package.json").contributes.configuration.properties;
+    for (const [k, value] of Object.entries(values)) {
+      const prop = props["tabloom." + k];
+      if (k === "systemPrompt" && value?.length > 4000)
+        throw Error("提示词最多 4000 字符");
+      if (!prop || !["integer", "boolean", "string"].includes(prop.type))
+        throw Error("不支持此设置");
+      if (
+        prop.type === "integer"
+          ? !Number.isInteger(value) ||
+            value < prop.minimum ||
+            value > prop.maximum
+          : typeof value !== prop.type ||
+            (prop.enum && !prop.enum.includes(value))
+      )
+        throw Error("请检查设置 " + k);
+    }
+    for (const [k, value] of Object.entries(values))
+      if (config().get(k) !== value)
+        await config().update(k, value, v.ConfigurationTarget.Global);
+  }
+  panel = require("./panel").dashboard({
+    state: () => state,
+    stats: metrics.get,
+    options,
+    prefs,
+    forget,
+    save,
+    remove,
+    select,
+    test,
+  });
+  subscriptions.push(
+    status,
+    panel,
+    {
+      dispose: () => {
+        stopAhead();
+        running?.abort();
+        resetNext?.();
+        for (const ctrl of tests) ctrl.abort();
+      },
+    },
+    ws.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("tabloom")) reset();
+    }),
+    secrets.onDidChange(async (e) => {
+      if (e.key === storage) load(decode(await secrets.get(storage)));
+    }),
+  );
+  for (const action of [
+    "acceptNextLine",
+    "acceptNextWord",
+    "showNext",
+    "showPrevious",
+  ])
+    register(action, () =>
+      commands.executeCommand("editor.action.inlineSuggest." + action),
+    );
+  register("forget", forget);
+  register("inspectStyle", async () => {
+    const doc = w.activeTextEditor?.document,
+      opt = options();
+    if (
+      !doc ||
+      !ws.isTrusted ||
+      excluded(doc, opt) ||
+      !["file", "vscode-remote", "untitled"].includes(doc.uri.scheme)
+    )
+      return w.showInformationMessage("请打开允许补全的代码文件");
+    const style = smart.projectStyle(v, doc, (d) => excluded(d, opt));
+    const labels = {
+      indent: "缩进",
+      openBrace: "左花括号",
+      naming: "命名",
+      quotes: "引号",
+      semicolons: "分号",
+    };
+    const text = {
+      tabs: "制表符",
+      "same line": "同行",
+      "next line": "另起一行",
+      single: "单引号",
+      double: "双引号",
+      use: "保留",
+      omit: "省略",
+    };
+    const result = Object.entries(style).map(
+      ([k, x]) =>
+        labels[k] + "　" + (text[x] || x.replace(" spaces", " 个空格")),
+    );
+    return w.showInformationMessage("项目风格 · " + doc.languageId, {
+      modal: true,
+      detail:
+        (result.join("\n") || "暂无足够样本") +
+        "\n\n仅在本机分析当前文件与已打开的同语言文件。",
+    });
+  });
+  register("panel", panel.open);
+  register("stats", panel.open);
+  register("switch", async () => {
+    if (!state.profiles.length) return panel.open();
+    const x = await w.showQuickPick(
+      state.profiles.map((p) => ({
+        label: (p.id === state.active ? "$(check) " : "") + p.name,
+        description: p.model,
+        detail: names[p.protocol] + " · " + new URL(p.url).host,
+        id: p.id,
+      })),
+      { title: "切换连接", matchOnDescription: true },
+    );
+    if (x) await select(x.id);
+  });
+  register("models", async () => {
+    const p = profile;
+    if (!p) return panel.open();
+    const ids = await listModels(p);
+    const id = await w.showQuickPick(ids, {
+      title: "选择 " + p.name + " 的模型",
+    });
+    if (id && profile === p) await save({ ...p, model: id }, true);
+  });
+  register("trigger", async () => {
+    if (!profile) return panel.open();
+    if (paused)
+      return w.showInformationMessage("Tabloom 已暂停，请在状态栏恢复补全");
+    return commands.executeCommand("editor.action.inlineSuggest.trigger");
+  });
+  register("setup", async () => {
+    const next = await setup(profile);
+    if (next) {
+      const same =
+        profile?.url === next.url && profile.protocol === next.protocol;
+      await save(
+        {
+          ...(same ? profile : {}),
+          ...next,
+          name: same ? profile.name : new URL(next.url).host,
+          id: same ? profile.id : randomUUID(),
+        },
+        true,
+      );
+    }
+  });
+  register("clear", async () => {
+    if (
+      await w.showWarningMessage(
+        "删除所有连接及密钥？",
+        { modal: true },
+        "删除",
+      )
+    ) {
+      metrics.clear();
+      await persist([], null);
+      panel.update("init");
+    }
+  });
+  register("toggle", async () => {
+    if (!profile) return panel.open();
+    paused = !paused;
+    reset();
+    await globalState.update("paused", paused);
+    await commands.executeCommand("editor.action.inlineSuggest.hide");
+  });
+  register("test", () => test(profile));
+  register("menu", async () => {
+    if (!profile) return panel.open();
+    const item = await w.showQuickPick(
+      [
+        {
+          label: "$(dashboard) 供应商、模型和延迟统计",
+          description: profile.name,
+          id: "panel",
+        },
+        { label: "$(arrow-swap) 切换供应商", id: "switch" },
+        { label: "$(list-selection) 刷新并选择模型", id: "models" },
+        { label: "$(pulse) 测试当前连接", id: "test" },
+        { label: "$(lightbulb) 预测下一处编辑", id: "next" },
+        {
+          label: paused ? "$(play) 恢复补全" : "$(debug-pause) 暂停补全",
+          id: "toggle",
+        },
+        { label: "$(settings-gear) 更多设置", id: "settings" },
+      ],
+      { title: failure || profile.model },
+    );
+    if (item?.id === "settings")
+      return commands.executeCommand(
+        "workbench.action.openSettings",
+        "@ext:" + context.extension.id,
+      );
+    if (item) return commands.executeCommand("tabloom." + item.id);
+  });
+  resetNext = require("./next").installNext({
+    register,
+    subscriptions,
+    allowed: (doc) =>
+      profile &&
+      !paused &&
+      ws.isTrusted &&
+      ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
+      !excluded(doc, options()),
+    run: (ctx, ctrl) => run(profile, options(), ctx, ctrl),
+    auto: () => config().get("autoNext"),
+    notify: (msg) => {
+      failure = msg;
+      render();
+    },
+  });
+  const smart = require("./smart");
+
+  function stopAhead() {
+    if (!speculative) return;
+    clearTimeout(speculative.timer);
+    speculative.ctrl.abort();
+    speculative = undefined;
+  }
+  function prefetch(entry, p, opt, input) {
+    if (
+      !opt.prefetch ||
+      !opt.auto ||
+      opt.commentMode ||
+      !entry.texts[0] ||
+      (opt.diagnostics && input.diagnostics?.length)
+    )
+      return;
+    stopAhead();
+    const tail = entry.texts[0].replace(
+      /\n/g,
+      entry.doc.eol === 2 ? "\r\n" : "\n",
+    );
+    const target = (speculative = {
+      ...entry,
+      feedback: undefined,
+      ctrl: new AbortController(),
+      texts: [],
+      offset: entry.offset + tail.length,
+      prefix: (entry.prefix + tail).slice(-opt.prefix),
+    });
+    target.timer = setTimeout(async () => {
+      if (
+        target !== speculative ||
+        entry.doc.isClosed ||
+        entry.doc.version !== entry.version ||
+        w.activeTextEditor?.document !== entry.doc ||
+        (w.activeTextEditor.selection &&
+          entry.doc.offsetAt(w.activeTextEditor.selection.active) !==
+            entry.offset) ||
+        profile !== p ||
+        paused ||
+        !ws.isTrusted
+      )
+        return;
+      try {
+        const result = await run(
+          p,
+          opt,
+          { ...input, prefix: target.prefix },
+          target.ctrl,
+        );
+        if (target === speculative && result) target.texts = [result];
+      } catch {
+        /* An unused speculative result should not interrupt editing. */
+      }
+    }, 450);
+  }
+  if (ws.onDidCloseTextDocument)
+    subscriptions.push(
+      ws.onDidCloseTextDocument((doc) => {
+        if (cache?.doc === doc) cache = undefined;
+        if (speculative?.doc === doc) stopAhead();
+      }),
+    );
+  const provider = {
+    async provideInlineCompletionItems(doc, pos, ctx, token) {
+      if (
+        !profile ||
+        paused ||
+        !ws.isTrusted ||
+        token.isCancellationRequested ||
+        ctx.selectedCompletionInfo
+      )
+        return [];
+      const opt = options(),
+        auto = ctx.triggerKind === v.InlineCompletionTriggerKind.Automatic;
+      if ((auto && !opt.auto) || excluded(doc, opt)) return [];
+      const offset = doc.offsetAt(pos),
+        version = doc.version;
+      const prefix = doc.getText(
+        new v.Range(doc.positionAt(Math.max(0, offset - opt.prefix)), pos),
+      );
+      const suffix = doc.getText(
+        new v.Range(pos, doc.positionAt(offset + opt.suffix)),
+      );
+      if (!prefix.trim() && !suffix.trim()) return [];
+      running?.abort();
+      const controller = new AbortController(),
+        p = profile;
+      running = controller;
+      const sub = token.onCancellationRequested(() => controller.abort());
+      const stale = () =>
+        controller.signal.aborted ||
+        token.isCancellationRequested ||
+        doc.version !== version ||
+        doc.isClosed ||
+        p !== profile;
+      try {
+        const cached = smart.reuse(
+          cache,
+          doc,
+          version,
+          offset,
+          prefix,
+          suffix,
+          opt.prefix,
+          opt.incremental,
+        );
+        let texts = cached,
+          feedback = cached ? cache.feedback : undefined;
+        const ahead = speculative;
+        const match =
+          ahead &&
+          ahead.doc === doc &&
+          ahead.offset === offset &&
+          ahead.prefix === prefix &&
+          ahead.suffix === suffix &&
+          ahead.language === doc.languageId &&
+          Date.now() - ahead.time < 15000;
+        if (!cached && !match) stopAhead();
+        if (match && ahead.texts.length) {
+          texts = ahead.texts;
+          feedback = undefined;
+          stopAhead();
+          cache = {
+            doc,
+            language: doc.languageId,
+            version,
+            offset,
+            prefix,
+            suffix,
+            texts,
+            time: Date.now(),
+          };
+        }
+        opt.commentMode =
+          opt.commentCode && smart.commentAbove(prefix, doc.languageId);
+        const count = auto ? 1 : opt.candidates;
+        if (
+          !texts &&
+          auto &&
+          opt.smartTrigger &&
+          !match &&
+          !smart.shouldTrigger(prefix, suffix, opt.commentMode)
+        )
+          return [];
+        if (!texts || (!auto && texts.length < count && !cache?.expanded)) {
+          if (auto) await new Promise((r) => setTimeout(r, opt.delay));
+          if (stale()) return [];
+          if (match && speculative === ahead && ahead.texts.length) {
+            texts = ahead.texts;
+            stopAhead();
+            cache = {
+              doc,
+              language: doc.languageId,
+              version,
+              offset,
+              prefix,
+              suffix,
+              texts,
+              time: Date.now(),
+            };
+          } else {
+            stopAhead();
+            failure = "";
+            render();
+            const input = { language: doc.languageId, prefix, suffix };
+            if (!p.fim) {
+              if (opt.crossFile) {
+                const related = snippets(
+                  doc,
+                  ws.textDocuments,
+                  (uri) => ws.getWorkspaceFolder(uri),
+                  (d) => excluded(d, opt),
+                  prefix,
+                  suffix,
+                );
+                if (related.length) input.related = related;
+              }
+              if (opt.style) {
+                const style = smart.projectStyle(v, doc, (d) =>
+                  excluded(d, opt),
+                );
+                if (Object.keys(style).length) input.style = style;
+              }
+              if (opt.diagnostics) {
+                const issues = smart.diagnostics(v, doc, pos);
+                if (issues.length) input.diagnostics = issues;
+              }
+            }
+            if (opt.commentMode) opt.maxLines = opt.commentLines;
+            else if (opt.adaptive && auto && opt.maxLines > 1) {
+              const choice = learning.choose(doc.languageId, opt.maxLines);
+              feedback = { language: doc.languageId, group: choice.group };
+              opt.maxLines = choice.maxLines;
+            }
+            texts = await smart.generate(
+              count,
+              texts || [],
+              async (variant) => {
+                const child = new AbortController(),
+                  cancel = () => child.abort();
+                controller.signal.addEventListener("abort", cancel, {
+                  once: true,
+                });
+                try {
+                  return await run(p, { ...opt, variant }, input, child);
+                } finally {
+                  controller.signal.removeEventListener("abort", cancel);
+                }
+              },
+            );
+            if (stale() || !texts.length) return [];
+            cache = {
+              doc,
+              language: doc.languageId,
+              version,
+              offset,
+              prefix,
+              suffix,
+              texts,
+              feedback,
+              time: Date.now(),
+              expanded: !auto,
+            };
+            if (auto) prefetch(cache, p, opt, input);
+          }
+        }
+        if (stale() || !texts?.length) return [];
+        if (feedback && !feedback.id) {
+          feedback.id = randomUUID();
+          if (acceptance.size >= 100)
+            acceptance.delete(acceptance.keys().next().value);
+          acceptance.set(feedback.id, feedback);
+          void learning.shown(feedback.language, feedback.group);
+        }
+        return texts.map((text) => {
+          const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
+          if (feedback)
+            item.command = {
+              command: "tabloom.accepted",
+              title: "记录本地接受次数",
+              arguments: [feedback.id],
+            };
+          return item;
+        });
+      } catch (e) {
+        if (!token.isCancellationRequested && running === controller)
+          failure = e.message;
+        return [];
+      } finally {
+        sub.dispose();
+        if (running === controller) {
+          running = undefined;
+          render();
+        }
+      }
+    },
+  };
+  subscriptions.push(
+    v.languages.registerInlineCompletionItemProvider(
+      ["file", "untitled", "vscode-remote"].map((scheme) => ({ scheme })),
+      provider,
+    ),
+  );
+  render();
+}
+module.exports = { activate };

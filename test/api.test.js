@@ -1,0 +1,351 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const { build, clean, complete, endpoint } = require("../api");
+const options = {
+  maxTokens: 128,
+  maxLines: 3,
+  timeout: 3,
+  reasoning: "low",
+  stream: true,
+};
+const ctx = { prefix: "return ", suffix: ";", language: "javascript" };
+async function server(t, handler) {
+  const s = http.createServer(handler);
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  return "http://127.0.0.1:" + s.address().port;
+}
+const protocols = {
+  responses: [
+    { type: "response.output_text.delta", delta: "你好;" },
+    {
+      output: [
+        { type: "message", content: [{ type: "output_text", text: "你好;" }] },
+      ],
+    },
+  ],
+  chat: [
+    { choices: [{ delta: { content: "你好;" } }] },
+    { choices: [{ message: { content: "你好;" } }] },
+  ],
+  messages: [
+    {
+      type: "content_block_delta",
+      delta: { type: "text_delta", text: "你好;" },
+    },
+    { content: [{ type: "text", text: "你好;" }] },
+  ],
+};
+for (const [protocol, parts] of Object.entries(protocols))
+  for (const stream of [true, false]) {
+    test(protocol + (stream ? " SSE" : " JSON"), async (t) => {
+      let reqBody, headers;
+      const base = await server(t, async (req, res) => {
+        headers = req.headers;
+        let b = "";
+        for await (const chunk of req) b += chunk;
+        reqBody = JSON.parse(b);
+        if (!stream) return res.end(JSON.stringify(parts[1]));
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+        });
+        const data = Buffer.from(
+          ": ping\r\n\r\nevent: delta\r\ndata: " +
+            JSON.stringify(parts[0]) +
+            "\r\n\r\ndata: [DONE]\r\n\r\n",
+        );
+        const i = data.indexOf("你") + 1;
+        res.write(data.subarray(0, i));
+        setTimeout(() => res.end(data.subarray(i)), 5);
+      });
+      const p = {
+        protocol,
+        url: endpoint(base, protocol),
+        model: "custom",
+        key: "fake",
+        auth: protocol === "messages" ? "x-api-key" : "Bearer",
+      };
+      const result = await complete(
+        p,
+        { ...options, stream },
+        ctx,
+        new AbortController(),
+      );
+      assert.equal(result, "你好");
+      assert.equal(reqBody.model, "custom");
+      assert.equal(reqBody.stream, stream);
+      assert.deepEqual(
+        JSON.parse(reqBody.input || reqBody.messages.at(-1).content),
+        ctx,
+      );
+      if (protocol === "messages") {
+        assert.equal(headers["x-api-key"], "fake");
+        assert.equal(headers["anthropic-version"], "2023-06-01");
+        assert.equal(reqBody.max_tokens, 128);
+      } else {
+        assert.equal(headers.authorization, "Bearer fake");
+        assert.equal(
+          reqBody.reasoning?.effort || reqBody.reasoning_effort,
+          "low",
+        );
+        assert.equal(
+          reqBody.max_output_tokens || reqBody.max_completion_tokens,
+          128,
+        );
+      }
+    });
+  }
+test("base and custom URLs", () => {
+  assert.equal(
+    endpoint("https://example.org/gw/v1/", "chat"),
+    "https://example.org/gw/v1/chat/completions",
+  );
+  assert.equal(
+    endpoint("https://example.org/route?q=1", "responses"),
+    "https://example.org/route?q=1",
+  );
+  assert.equal(
+    endpoint("https://example.org", "messages"),
+    "https://example.org/v1/messages",
+  );
+  assert.throws(() => endpoint("http://example.org", "chat"));
+  assert.throws(() => endpoint("https://user:pass@example.org", "responses"));
+});
+test("code fences, indentation, duplicate suffix and line limit", () => {
+  assert.equal(
+    clean("\x60\x60\x60js\nreturn foo;\n\x60\x60\x60", ctx, 2),
+    "foo",
+  );
+  assert.equal(
+    clean("    foo\n    bar", { prefix: "    ", suffix: "" }, 1),
+    "foo",
+  );
+  assert.equal(clean("x);", { prefix: "call(", suffix: ");" }, 1), "x");
+});
+test("cancel and early stream stop", async (t) => {
+  const url = await server(t, (req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(
+      'data: {"type":"response.output_text.delta","delta":"ok\\n"}\n\n',
+    );
+  });
+  const p = { url, protocol: "responses", model: "demo" };
+  assert.equal(
+    await complete(p, { ...options, maxLines: 1 }, ctx, new AbortController()),
+    "ok",
+  );
+  const c = new AbortController();
+  setTimeout(() => c.abort(), 40);
+  await assert.rejects(complete(p, options, ctx, c), { name: "AbortError" });
+});
+test("HTTP and stream errors never echo server body", async (t) => {
+  let mode = 0;
+  const url = await server(t, (req, res) => {
+    if (!mode++) return res.writeHead(401).end("sensitive");
+    res
+      .writeHead(200, { "Content-Type": "text/event-stream" })
+      .end('data: {"error":"sensitive"}\n\n');
+  });
+  for (const pattern of [/401/, /供应商/])
+    await assert.rejects(
+      complete({ url, protocol: "chat" }, options, ctx, new AbortController()),
+      (e) => pattern.test(e.message) && !e.message.includes("sensitive"),
+    );
+});
+test("legacy chat gateway", () => {
+  const b = JSON.parse(
+    build(
+      { protocol: "chat" },
+      { ...options, legacyTokens: true, reasoning: "default" },
+      ctx,
+    ).body,
+  );
+  assert.equal(b.max_tokens, 128);
+  assert.ok(!b.reasoning_effort);
+});
+async function fixture(t, outputs) {
+  const called = [];
+  let requests = 0,
+    provider,
+    stored;
+  const url = await server(t, (req, res) => {
+    requests++;
+    res.end(
+      JSON.stringify({ output_text: outputs?.[requests - 1] || "a + b;" }),
+    );
+  });
+  const settings = Object.fromEntries(
+    Object.entries(
+      require("../package.json").contributes.configuration.properties,
+    ).map(([k, value]) => [k.split(".")[1], value.default]),
+  );
+  settings.delay = 10;
+  const commands = {};
+  const inputs = [url + "/v1/responses", "demo", "fake"];
+  const vscode = {
+    commands: {
+      registerCommand: (id, fn) => {
+        commands[id] = fn;
+      },
+      executeCommand: (id) => called.push(id),
+    },
+    languages: {
+      registerInlineCompletionItemProvider: (_, p) => {
+        provider = p;
+      },
+    },
+    workspace: {
+      isTrusted: true,
+      getConfiguration: () => ({ get: (k) => settings[k] }),
+      onDidChangeConfiguration: () => {},
+    },
+    window: {
+      createStatusBarItem: () => ({ show() {} }),
+      showQuickPick: async (list) => list[0],
+      showInputBox: async () => inputs.shift(),
+      showWarningMessage: async () => true,
+      showInformationMessage: async () => undefined,
+    },
+    StatusBarAlignment: { Right: 1 },
+    InlineCompletionTriggerKind: { Automatic: 1 },
+    Range: class {
+      constructor(start, end) {
+        this.start = start;
+        this.end = end;
+      }
+    },
+    InlineCompletionItem: class {
+      constructor(insertText, range) {
+        this.insertText = insertText;
+        this.range = range;
+      }
+    },
+  };
+  const source = require("node:fs").readFileSync(
+    require.resolve("../extension"),
+    "utf8",
+  );
+  const mod = {};
+  new Function("module", "require", source)(mod, (id) =>
+    id === "vscode"
+      ? vscode
+      : id === "./panel"
+        ? { dashboard: () => ({ update() {}, open() {} }) }
+        : id === "./next"
+          ? { installNext: () => () => {} }
+          : id.startsWith(".")
+            ? require("." + id)
+            : require(id),
+  );
+  await mod.exports.activate({
+    subscriptions: [],
+    secrets: {
+      get: () => stored,
+      store: (_, s) => (stored = s),
+      onDidChange: () => {},
+    },
+    globalState: { get: () => false, update: () => {} },
+  });
+  const doc = {
+    languageId: "javascript",
+    fileName: "a.js",
+    version: 1,
+    positionAt: (i) => i,
+    offsetAt: (i) => i,
+    getText: (r) => "return ;".slice(r.start, r.end),
+  };
+  const ask = () =>
+    provider.provideInlineCompletionItems(
+      doc,
+      7,
+      { triggerKind: 1 },
+      { onCancellationRequested: () => ({ dispose() {} }) },
+    );
+  assert.deepEqual(await ask(), []);
+  await commands["tabloom.setup"]();
+  assert.equal(JSON.parse(stored).profiles[0].model, "demo");
+  return {
+    doc,
+    provider,
+    vscode,
+    commands,
+    ask,
+    settings,
+    called,
+    get requests() {
+      return requests;
+    },
+  };
+}
+test("prefetch, partial typing, candidate expansion and editor commands", async (t) => {
+  const fx = await fixture(t, ["a + b;", " + c;", " + d;", " + e;"]);
+  const { doc, provider, vscode, commands, settings, called } = fx;
+  vscode.window.activeTextEditor = { document: doc };
+  const query = (offset, triggerKind = 1) =>
+    provider.provideInlineCompletionItems(
+      doc,
+      offset,
+      { triggerKind },
+      { onCancellationRequested: () => ({ dispose() {} }) },
+    );
+  settings.prefetch = true;
+  settings.candidates = 3;
+  assert.equal((await query(7))[0].insertText, "a + b");
+  await new Promise((r) => setTimeout(r, 680));
+  assert.equal(fx.requests, 2);
+  doc.version++;
+  doc.getText = (r) => "return a;".slice(r.start, r.end);
+  assert.equal((await query(8))[0].insertText, " + b");
+  doc.version++;
+  doc.getText = (r) => "return a + b;".slice(r.start, r.end);
+  assert.equal((await query(12))[0].insertText, " + c");
+  assert.equal(fx.requests, 2);
+  assert.equal((await query(12, 0)).length, 3);
+  assert.equal(fx.requests, 4);
+  await query(12, 0);
+  assert.equal(fx.requests, 4);
+  for (const action of [
+    "showNext",
+    "showPrevious",
+    "acceptNextWord",
+    "acceptNextLine",
+  ])
+    await commands["tabloom." + action]();
+  assert.equal(called.at(-1), "editor.action.inlineSuggest.acceptNextLine");
+});
+test("VS Code adapter: setup, debounce, insertion, cache, exclusion, stale edit and pause", async (t) => {
+  const fx = await fixture(t);
+  const { doc, ask, commands } = fx;
+  const [first, next] = await Promise.all([ask(), ask()]);
+  assert.deepEqual(first, []);
+  assert.equal(next[0].insertText, "a + b");
+  assert.equal(next[0].range.start, 7);
+  await ask();
+  assert.equal(fx.requests, 1);
+  doc.fileName = ".env.local";
+  assert.deepEqual(await ask(), []);
+  doc.fileName = "file.js";
+  doc.version++;
+  const pending = ask();
+  doc.version++;
+  assert.deepEqual(await pending, []);
+  await commands["tabloom.toggle"]();
+  assert.deepEqual(await ask(), []);
+  assert.equal(fx.requests, 1);
+});
+test("timeout is reported", async (t) => {
+  const url = await server(t, () => {});
+  await assert.rejects(
+    complete(
+      { url, protocol: "responses" },
+      { ...options, timeout: 0.08 },
+      ctx,
+      new AbortController(),
+    ),
+    /超时/,
+  );
+});

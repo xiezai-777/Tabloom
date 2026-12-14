@@ -1,0 +1,165 @@
+"use strict";
+const v = require("vscode");
+const { parseEdit } = require("./services");
+function installNext({ register, subscriptions, allowed, run, auto, notify }) {
+  const w = v.window;
+  let pending, ctrl, timer, recent;
+  const mark = w.createTextEditorDecorationType({
+    isWholeLine: true,
+    backgroundColor: new v.ThemeColor("diffEditor.insertedTextBackground"),
+    after: {
+      margin: "0 0 0 2em",
+      color: new v.ThemeColor("editorCodeLens.foreground"),
+    },
+  });
+  const action = w.createStatusBarItem(v.StatusBarAlignment.Right, 52);
+  action.command = "tabloom.review";
+  function reset() {
+    if (pending)
+      v.commands.executeCommand("setContext", "tabloom.hasEdit", false);
+    clearTimeout(timer);
+    ctrl?.abort();
+    ctrl = null;
+    if (pending) pending.editor.setDecorations(mark, []);
+    pending = null;
+    action.hide();
+    recent = null;
+  }
+  function valid(p) {
+    return (
+      p &&
+      p === pending &&
+      w.activeTextEditor === p.editor &&
+      allowed(p.editor.document) &&
+      p.editor.document.version === p.version &&
+      p.editor.document.lineAt(p.line - 1).text === p.before
+    );
+  }
+  async function review() {
+    const p = pending;
+    if (!valid(p)) {
+      reset();
+      return w.showInformationMessage("没有可用建议，或文档已变化");
+    }
+    const range = p.editor.document.lineAt(p.line - 1).range;
+    p.editor.revealRange(
+      range,
+      v.TextEditorRevealType.InCenterIfOutsideViewport,
+    );
+    const choice = await w.showInformationMessage(
+      "替换第 " + p.line + " 行？",
+      { modal: true, detail: "原文\n" + p.before + "\n\n建议\n" + p.after },
+      "应用",
+    );
+    if (!valid(p)) return;
+    reset();
+    if (choice && !(await p.editor.edit((b) => b.replace(range, p.after))))
+      w.showWarningMessage("文档已变化，未应用建议");
+  }
+  async function predict(manual) {
+    if (manual && pending && valid(pending)) return review();
+    const editor = w.activeTextEditor;
+    if (!editor || !allowed(editor.document)) {
+      if (manual)
+        w.showInformationMessage("请先启用连接，并打开允许补全的代码文件");
+      return;
+    }
+    const doc = editor.document,
+      version = doc.version,
+      pos = editor.selection.active,
+      cursor = pos.line;
+    const change = recent;
+    reset();
+    const lines = [];
+    let budget = 6000;
+    for (let d = 0; d < 41; d++) {
+      for (const i of d ? [cursor + d, cursor - d] : [cursor]) {
+        if (i < 0 || i >= doc.lineCount) continue;
+        const text = doc.lineAt(i).text;
+        if (text.length > Math.min(1500, budget)) continue;
+        lines.push({ line: i + 1, text });
+        budget -= text.length;
+      }
+    }
+    lines.sort((a, b) => a.line - b.line);
+    const ctx = {
+      task: "next-edit",
+      language: doc.languageId,
+      cursor: { line: cursor + 1, column: pos.character + 1 },
+      change,
+      lines,
+    };
+    const req = (ctrl = new AbortController());
+    if (manual) {
+      action.text = "$(sync~spin) 正在预测";
+      action.show();
+    }
+    try {
+      const raw = await run(ctx, req);
+      if (
+        req.signal.aborted ||
+        editor !== w.activeTextEditor ||
+        doc.version !== version
+      )
+        return;
+      const edit = parseEdit(raw || "{}", ctx);
+      if (!edit) {
+        if (manual) w.showInformationMessage("暂无关联修改建议");
+        return;
+      }
+      pending = { editor, version, ...edit };
+      editor.setDecorations(mark, [
+        {
+          range: doc.lineAt(edit.line - 1).range,
+          renderOptions: {
+            after: {
+              contentText:
+                "→ " + (edit.after.trim().slice(0, 100) || "清空此行"),
+            },
+          },
+        },
+      ]);
+      action.text = "$(arrow-right) 第 " + edit.line + " 行 · 预览修改";
+      action.tooltip = "点击对比并决定是否应用，Esc 忽略";
+      action.show();
+      v.commands.executeCommand("setContext", "tabloom.hasEdit", true);
+      if (manual) await review();
+    } catch (e) {
+      if (!req.signal.aborted) {
+        if (manual) w.showErrorMessage(e.message);
+        else notify(e.message);
+      }
+    } finally {
+      if (ctrl === req) {
+        ctrl = null;
+        if (!pending) action.hide();
+      }
+    }
+  }
+  subscriptions.push(
+    mark,
+    action,
+    w.onDidChangeActiveTextEditor(reset),
+    v.workspace.onDidChangeTextDocument((e) => {
+      if (
+        !e.contentChanges.length ||
+        w.activeTextEditor?.document !== e.document
+      )
+        return;
+      reset();
+      if (!allowed(e.document)) return;
+      const c = e.contentChanges.at(-1);
+      recent = {
+        line: c.range.start.line + 1,
+        inserted: c.text.slice(-180),
+        removedCharacters: c.rangeLength,
+      };
+      if (auto() && !e.reason) timer = setTimeout(() => predict(false), 1600);
+    }),
+  );
+  register("next", () => predict(true));
+  register("review", review);
+  register("dismiss", reset);
+  return reset;
+}
+module.exports = { installNext };

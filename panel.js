@@ -1,0 +1,106 @@
+"use strict";
+const v = require("vscode");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  crypto = require("node:crypto");
+const { profileOf, publicInfo, listModels } = require("./services");
+function dashboard(api) {
+  let page, fetching;
+  function update(reason = "update") {
+    if (!page) return;
+    const { profiles, active } = api.state();
+    page.webview.postMessage({
+      type: reason,
+      active,
+      profiles: profiles.map((p) => ({
+        ...publicInfo(p),
+        stats: api.stats(p),
+      })),
+      prefs: api.options(),
+      defaultPrompt: require("./smart").DEFAULT_PROMPT,
+    });
+  }
+  function open() {
+    if (page) {
+      page.reveal();
+      return;
+    }
+    page = v.window.createWebviewPanel(
+      "tabloom.dashboard",
+      "Tabloom · 补全设置",
+      v.ViewColumn.Active,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [],
+      },
+    );
+    const panel = page,
+      nonce = crypto.randomBytes(18).toString("hex");
+    const read = (file) =>
+      fs.readFileSync(path.join(__dirname, "media", file), "utf8");
+    page.onDidDispose(() => {
+      page = undefined;
+      fetching?.abort();
+    });
+    page.webview.onDidReceiveMessage(async (msg) => {
+      const { profiles } = api.state();
+      const old = profiles.find((p) => p.id === msg.id);
+      const send = (type, extra = {}) =>
+        panel.webview.postMessage({ type, seq: msg.seq, ...extra });
+      try {
+        switch (msg.type) {
+          case "forget":
+            await api.forget();
+            return send("notice", { text: "已重置" });
+          case "ready":
+            return update("init");
+          case "prefs":
+            await api.prefs(msg.data);
+            return send("notice", { text: "已保存" });
+          case "cancel":
+            return fetching?.abort();
+          case "switch":
+            if (old) await api.select(old.id);
+            return;
+          case "delete":
+            if (old) await api.remove(old);
+            return;
+          case "test":
+            if (old) await api.test(old);
+            send("tested");
+            return;
+          case "models":
+          case "save": {
+            if (msg.id && !old) throw Error("连接已变化，请刷新面板");
+            const p = profileOf(msg.data, old);
+            if (msg.type === "models") {
+              fetching?.abort();
+              const ctrl = (fetching = new AbortController());
+              const ids = await listModels(p, ctrl.signal);
+              if (!ctrl.signal.aborted) send("models", { ids });
+              return;
+            }
+            if (!p.model) throw Error("请填写模型 ID");
+            if (await api.save(p)) update("init");
+            return;
+          }
+        }
+      } catch (e) {
+        send("error", { text: e.message, source: msg.type });
+      }
+    });
+    page.webview.html = read("panel.html")
+      .replaceAll("NONCE", nonce)
+      .replace(
+        "ICONDATA",
+        fs
+          .readFileSync(path.join(__dirname, "media", "icon.png"))
+          .toString("base64"),
+      )
+      .replace("/*STYLE*/", () => read("panel.css"))
+      .replace("/*SCRIPT*/", () => read("panel.js"));
+  }
+  return { open, update, dispose: () => page?.dispose() };
+}
+module.exports = { dashboard };

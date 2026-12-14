@@ -1,0 +1,334 @@
+{
+  "name": "tabloom",
+  "displayName": "Tabloom · 自定义代码补全",
+  "description": "连接 Ollama、OpenAI Responses、Chat Completions 或 Anthropic Messages，自动获取模型，提供行内补全和下一处编辑预测。",
+  "publisher": "tabloom-local",
+  "license": "MIT",
+  "version": "1.3.1",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Machine Learning"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "vsce package --no-dependencies --allow-missing-repository"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "tabloom.setup",
+        "title": "Tabloom: 快速配置单个连接 (Setup)"
+      },
+      {
+        "command": "tabloom.menu",
+        "title": "Tabloom: 补全菜单 (Menu)"
+      },
+      {
+        "command": "tabloom.test",
+        "title": "Tabloom: 测试连接 (Test Connection)"
+      },
+      {
+        "command": "tabloom.toggle",
+        "title": "Tabloom: 暂停或恢复补全 (Toggle)"
+      },
+      {
+        "command": "tabloom.clear",
+        "title": "Tabloom: 清除全部连接和密钥 (Clear)"
+      },
+      {
+        "command": "tabloom.trigger",
+        "title": "Tabloom: 手动触发行内建议 (Trigger)"
+      },
+      {
+        "command": "tabloom.panel",
+        "title": "Tabloom: 供应商与模型 (Dashboard)"
+      },
+      {
+        "command": "tabloom.switch",
+        "title": "Tabloom: 快速切换供应商 (Switch)"
+      },
+      {
+        "command": "tabloom.models",
+        "title": "Tabloom: 刷新并选择模型 (Models)"
+      },
+      {
+        "command": "tabloom.next",
+        "title": "Tabloom: 预测下一处编辑 (Next Edit)"
+      },
+      {
+        "command": "tabloom.review",
+        "title": "Tabloom: 预览下一处编辑 (Review)"
+      },
+      {
+        "command": "tabloom.dismiss",
+        "title": "Tabloom: 忽略编辑建议 (Dismiss)"
+      },
+      {
+        "command": "tabloom.stats",
+        "title": "Tabloom: 查看延迟统计 (Latency)"
+      },
+      {
+        "command": "tabloom.forget",
+        "title": "Tabloom: 重置学习记录 (Reset Learning)"
+      },
+      {
+        "command": "tabloom.acceptNextWord",
+        "title": "Tabloom: 接受下一个词",
+        "enablement": "inlineSuggestionVisible"
+      },
+      {
+        "command": "tabloom.acceptNextLine",
+        "title": "Tabloom: 接受下一行",
+        "enablement": "inlineSuggestionVisible"
+      },
+      {
+        "command": "tabloom.showNext",
+        "title": "Tabloom: 下一条候选",
+        "enablement": "inlineSuggestionVisible"
+      },
+      {
+        "command": "tabloom.showPrevious",
+        "title": "Tabloom: 上一条候选",
+        "enablement": "inlineSuggestionVisible"
+      },
+      {
+        "command": "tabloom.inspectStyle",
+        "title": "Tabloom: 查看识别到的项目风格 (Inspect Style)"
+      }
+    ],
+    "configuration": {
+      "title": "Tabloom",
+      "properties": {
+        "tabloom.auto": {
+          "type": "boolean",
+          "default": true,
+          "description": "自动触发补全。关闭后可用编辑器的 Trigger Inline Suggestion 命令手动触发。",
+          "scope": "application"
+        },
+        "tabloom.delay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3000,
+          "default": 300,
+          "description": "停止输入后等待的毫秒数。",
+          "scope": "application"
+        },
+        "tabloom.maxLines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "default": 4,
+          "description": "每次最多建议的行数。",
+          "scope": "application"
+        },
+        "tabloom.maxTokens": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192,
+          "default": 256,
+          "description": "输出 token 预算，推理模型可能需要调高。",
+          "scope": "application"
+        },
+        "tabloom.prefix": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 32000,
+          "default": 3200,
+          "description": "光标前最多发送的字符数。",
+          "scope": "application"
+        },
+        "tabloom.suffix": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16000,
+          "default": 1200,
+          "description": "光标后最多发送的字符数。",
+          "scope": "application"
+        },
+        "tabloom.timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "default": 12,
+          "description": "请求超时时间（秒）。",
+          "scope": "application"
+        },
+        "tabloom.stream": {
+          "type": "boolean",
+          "default": true,
+          "description": "接收 SSE 流，达到行数限制时提前结束。",
+          "scope": "application"
+        },
+        "tabloom.reasoning": {
+          "type": "string",
+          "enum": [
+            "default",
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "default": "default",
+          "description": "OpenAI 推理强度。default 不发送此参数。",
+          "scope": "application"
+        },
+        "tabloom.legacyTokens": {
+          "type": "boolean",
+          "default": false,
+          "description": "Chat Completions 改用 max_tokens，兼容部分旧网关。",
+          "scope": "application"
+        },
+        "tabloom.excludedLanguages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "plaintext",
+            "log"
+          ],
+          "description": "不发送的 VS Code 语言 ID。",
+          "scope": "application"
+        },
+        "tabloom.autoNext": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "编辑后停顿 1.6 秒，额外请求一次下一处编辑预测，可能产生费用。仅预览，需手动确认。"
+        },
+        "tabloom.crossFile": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "附加同工作区已打开的同语言文件片段，最多两段，总计 1600 字符。"
+        },
+        "tabloom.adaptive": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "按语言在本机学习单行和多行建议的接受率，调整自动建议长度。"
+        },
+        "tabloom.incremental": {
+          "default": true,
+          "type": "boolean",
+          "description": "沿着建议输入时复用剩余代码。",
+          "scope": "application"
+        },
+        "tabloom.smartTrigger": {
+          "default": true,
+          "type": "boolean",
+          "description": "跳过部分低价值的自动触发位置。",
+          "scope": "application"
+        },
+        "tabloom.style": {
+          "default": true,
+          "type": "boolean",
+          "description": "本地分析当前文件和同工作区已打开的同语言文件，只附加风格特征。",
+          "scope": "application"
+        },
+        "tabloom.commentCode": {
+          "default": true,
+          "type": "boolean",
+          "description": "在独立注释下一行生成实现。",
+          "scope": "application"
+        },
+        "tabloom.diagnostics": {
+          "default": false,
+          "type": "boolean",
+          "description": "附加附近最多三条错误或警告摘要，可能包含代码和路径。",
+          "scope": "application"
+        },
+        "tabloom.prefetch": {
+          "default": false,
+          "type": "boolean",
+          "description": "空闲时额外请求首选建议之后的代码，可能计费。",
+          "scope": "application"
+        },
+        "tabloom.candidates": {
+          "default": 1,
+          "type": "integer",
+          "description": "手动请求时最多生成的候选数。",
+          "scope": "application",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "tabloom.commentLines": {
+          "default": 16,
+          "type": "integer",
+          "description": "注释生成代码时的最大行数。",
+          "scope": "application",
+          "minimum": 1,
+          "maximum": 80
+        },
+        "tabloom.systemPrompt": {
+          "default": "",
+          "type": "string",
+          "description": "补全系统提示词，留空使用默认值。",
+          "scope": "application",
+          "maxLength": 4000,
+          "editPresentation": "multilineText"
+        }
+      }
+    },
+    "keybindings": [
+      {
+        "command": "tabloom.trigger",
+        "key": "ctrl+alt+space",
+        "mac": "cmd+alt+space",
+        "when": "editorTextFocus && !editorReadonly && !suggestWidgetVisible"
+      },
+      {
+        "command": "tabloom.next",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "editorTextFocus && !editorReadonly"
+      },
+      {
+        "command": "tabloom.switch",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
+      },
+      {
+        "command": "tabloom.dismiss",
+        "key": "escape",
+        "when": "editorTextFocus && tabloom.hasEdit && !inlineSuggestionVisible && !suggestWidgetVisible"
+      },
+      {
+        "command": "tabloom.acceptNextLine",
+        "key": "ctrl+alt+right",
+        "mac": "cmd+alt+right",
+        "when": "editorTextFocus && inlineSuggestionVisible"
+      }
+    ]
+  },
+  "icon": "media/icon.png",
+  "keywords": [
+    "inline completion",
+    "autocomplete",
+    "BYOK",
+    "DeepSeek",
+    "Claude",
+    "OpenAI",
+    "代码补全",
+    "Ollama"
+  ]
+}

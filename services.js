@@ -1,0 +1,237 @@
+"use strict";
+const { endpoint, build, complete } = require("./api");
+const { randomUUID } = require("node:crypto");
+const routes = {
+  ollama: "/api/generate",
+  responses: "/responses",
+  messages: "/messages",
+  chat: "/chat/completions",
+};
+function urls(input) {
+  const { protocol, base, mode, modelsPath } = input;
+  if (!Object.hasOwn(routes, protocol)) throw Error("未知协议");
+  let u;
+  try {
+    u = new URL(base.trim());
+  } catch {
+    throw Error("请填写完整地址");
+  }
+  endpoint(u.href, protocol);
+  if (u.search)
+    throw Error(
+      "为避免泄露密钥，面板地址不接受查询参数。带参数的旧连接可用快速配置。",
+    );
+  let path = u.pathname.replace(/\/+$/, "");
+  if (protocol === "ollama" && mode !== "exact") {
+    u.pathname =
+      path.replace(/\/(?:api(?:\/generate)?|v1)$/, "") + "/api/generate";
+  } else if (mode !== "exact") {
+    path = path.replace(/\/(?:responses|chat\/completions|messages)$/, "");
+    u.pathname = (path || "/v1") + routes[protocol];
+  }
+  const list = new URL(u);
+  if (modelsPath) {
+    if (!/^\/(?!\/)[a-zA-Z0-9_.~%/-]+$/.test(modelsPath))
+      throw Error("请填写以 / 开头的同站模型路径");
+    list.pathname = modelsPath;
+  } else if (protocol === "ollama")
+    list.pathname = u.pathname.replace(/\/generate\/?$/, "") + "/tags";
+  else
+    list.pathname =
+      u.pathname
+        .replace(/\/+$/, "")
+        .replace(/\/(?:responses|chat\/completions|messages)$/, "") + "/models";
+  return { url: u.href, modelsUrl: list.href };
+}
+function profileOf(data, prev) {
+  const { url, modelsUrl } = urls(data);
+  const auth = data.auth;
+  if (!["Bearer", "x-api-key", "无认证"].includes(auth))
+    throw Error("请检查认证方式");
+  const same =
+    prev &&
+    prev.url === url &&
+    prev.auth === auth &&
+    prev.protocol === data.protocol;
+  const key =
+    auth === "无认证" ? "" : data.key?.trim() || (same ? prev.key : "");
+  if (!key && auth !== "无认证")
+    throw Error("请填写 API Key，变更地址、协议或认证后需重新输入");
+  if (/[\r\n]/.test(key)) throw Error("密钥包含换行");
+  const model = data.model?.trim() || "";
+  return {
+    id: prev?.id || randomUUID(),
+    name: data.name?.trim() || new URL(url).host,
+    model,
+    protocol: data.protocol,
+    base: data.base.trim(),
+    mode: data.mode,
+    modelsPath: data.modelsPath || "",
+    url,
+    modelsUrl,
+    auth,
+    key,
+    fim: !!data.fim,
+    compat: !!data.compat,
+  };
+}
+function publicInfo(p) {
+  const { id, protocol, auth, name, model, fim, compat, mode, modelsPath } = p;
+  const base = new URL(p.base || p.url);
+  base.search = "";
+  base.hash = "";
+  return {
+    id,
+    protocol,
+    auth,
+    name,
+    model,
+    fim,
+    compat,
+    mode: mode || "exact",
+    modelsPath,
+    base: base.href,
+    hasKey: !!p.key,
+    hasQuery: !!new URL(p.url).search,
+  };
+}
+async function listModels(p, signal) {
+  const url = new URL(
+    p.modelsUrl ||
+      urls({ protocol: p.protocol, mode: "exact", base: p.url }).modelsUrl,
+  );
+  if (url.origin !== new URL(p.url).origin)
+    throw Error("模型地址必须与补全地址同源");
+  const headers = build(p, { reasoning: "default" }, {}).headers;
+  headers.accept = "application/json";
+  delete headers["content-type"];
+  const ids = new Set(),
+    timer = AbortSignal.timeout(12000);
+  const combined = signal ? AbortSignal.any([signal, timer]) : timer;
+  try {
+    for (let i = 0; i < 20; i++) {
+      const r = await fetch(url, {
+        headers,
+        signal: combined,
+        redirect: "error",
+      });
+      if (!r.ok) {
+        await r.body?.cancel();
+        throw Error("模型列表 HTTP " + r.status);
+      }
+      const json = await r.json(),
+        rows = Array.isArray(json)
+          ? json
+          : json?.data?.models || json?.data || json?.models;
+      if (!Array.isArray(rows)) throw Error("未识别模型列表格式");
+      for (const row of rows) {
+        const id =
+          typeof row === "string" ? row : row?.id || row?.name || row?.model;
+        if (
+          typeof id === "string" &&
+          id.trim() &&
+          id.length <= 512 &&
+          !/[\r\n]/.test(id)
+        )
+          ids.add(id.trim());
+      }
+      if (
+        !json.has_more ||
+        !json.last_id ||
+        url.searchParams.get("after_id") === json.last_id
+      )
+        break;
+      url.searchParams.set("after_id", json.last_id);
+    }
+  } catch (e) {
+    if (combined.aborted) throw Error("列表请求已取消或超时");
+    if (e instanceof TypeError || e instanceof SyntaxError)
+      throw Error("无法连接或模型列表格式不兼容");
+    throw e;
+  }
+  if (!ids.size) throw Error("未返回可用模型");
+  return [...ids].sort();
+}
+function stats(rows = []) {
+  const ok = rows.filter((r) => r.ok),
+    times = ok.map((r) => r.ms).sort((a, b) => a - b);
+  const mean = (a) =>
+    a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+  return {
+    count: rows.length,
+    ok: ok.length,
+    avg: mean(times),
+    first: mean(ok.map((r) => r.first)),
+    p95: times[Math.ceil(times.length * 0.95) - 1] ?? null,
+    last: rows.at(-1)?.ms ?? null,
+  };
+}
+function measurements() {
+  const store = new Map();
+  const key = (p) => JSON.stringify([p.id, p.protocol, p.url, p.model]);
+  return {
+    get: (p) => ({
+      ...stats(store.get(key(p))),
+      series: (store.get(key(p)) || []).filter((r) => r.ok).map((r) => r.ms),
+    }),
+    clear: () => store.clear(),
+    async run(p, opt, ctx, ctrl) {
+      const start = Date.now();
+      let first,
+        ok = false;
+      try {
+        const result = await complete(p, opt, ctx, ctrl, () => {
+          first ??= Date.now() - start;
+        });
+        ok = !!result;
+        return result;
+      } finally {
+        if (
+          !ctrl.signal.aborted ||
+          ctrl.signal.reason?.name === "TimeoutError"
+        ) {
+          const k = key(p),
+            ms = Date.now() - start;
+          store.set(k, [
+            ...(store.get(k) || []).slice(-49),
+            { ms, first: first ?? ms, ok },
+          ]);
+        }
+      }
+    },
+  };
+}
+function parseEdit(raw, ctx) {
+  let edit;
+  try {
+    edit = JSON.parse(
+      raw
+        .trim()
+        .replace(/^\x60{3}(?:json)?\s*/i, "")
+        .replace(/\s*\x60{3}$/, ""),
+    );
+  } catch {
+    throw Error("模型没有返回有效编辑 JSON");
+  }
+  if (edit && typeof edit === "object" && !Object.keys(edit).length) return;
+  const row = ctx.lines.find((r) => r.line === edit?.line);
+  if (
+    !row ||
+    row.text !== edit.before ||
+    typeof edit.after !== "string" ||
+    edit.after.length > 2000 ||
+    /[\r\n\0]/.test(edit.after)
+  )
+    throw Error("建议与原文不匹配，已忽略");
+  if (edit.before !== edit.after)
+    return { line: row.line, before: row.text, after: edit.after };
+}
+module.exports = {
+  urls,
+  profileOf,
+  publicInfo,
+  listModels,
+  measurements,
+  stats,
+  parseEdit,
+};

@@ -1,0 +1,264 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const {
+  urls,
+  profileOf,
+  publicInfo,
+  listModels,
+  parseEdit,
+  measurements,
+  stats,
+} = require("../services");
+const { learn, snippets } = require("../adapt");
+const { build, complete } = require("../api");
+const http = require("node:http");
+async function server(t, handler) {
+  const s = http.createServer(handler);
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  return "http://127.0.0.1:" + s.address().port;
+}
+const opt = {
+  stream: true,
+  maxLines: 3,
+  maxTokens: 144,
+  timeout: 3,
+  reasoning: "default",
+};
+const ctx = { prefix: "x = ", suffix: ";", language: "js" };
+const input = {
+  base: "https://gateway.example/prefix/v1",
+  protocol: "responses",
+  key: "dummy-test-key",
+  auth: "Bearer",
+  model: "x",
+};
+test("gateway paths, complete URL, exact route, custom list path", () => {
+  assert.equal(urls(input).url, input.base + "/responses");
+  assert.equal(
+    urls({ ...input, base: input.base + "/responses", protocol: "chat" }).url,
+    input.base + "/chat/completions",
+  );
+  assert.equal(
+    urls({ ...input, protocol: "messages" }).modelsUrl,
+    input.base + "/models",
+  );
+  const routes = urls({
+    ...input,
+    mode: "exact",
+    modelsPath: "/custom/models",
+  });
+  assert.equal(routes.url, input.base);
+  assert.equal(routes.modelsUrl, "https://gateway.example/custom/models");
+  assert.throws(() => urls({ ...input, modelsPath: "//another.site/models" }));
+  assert.throws(() =>
+    urls({ ...input, base: "https://gateway.example/?key=test" }),
+  );
+});
+test("no stored key in webview or forwarded to a different provider", () => {
+  const p = profileOf(input);
+  assert(!JSON.stringify(publicInfo(p)).includes(input.key));
+  assert.equal(profileOf({ ...input, key: "" }, p).key, input.key);
+  assert.throws(() =>
+    profileOf({ ...input, key: "", base: "https://other.example" }, p),
+  );
+  assert.throws(() =>
+    profileOf({ ...input, key: "", protocol: "messages" }, p),
+  );
+});
+test("Anthropic pagination, same-origin endpoint, auth and deduplication", async (t) => {
+  const base = await server(t, (req, res) => {
+    assert.equal(req.headers["x-api-key"], input.key);
+    assert.equal(req.headers["anthropic-version"], "2023-06-01");
+    assert.equal(req.method, "GET");
+    assert(req.url.startsWith("/v1/models"));
+    res.end(
+      JSON.stringify(
+        req.url.includes("after_id=x")
+          ? { data: [{ id: "a" }, { id: "x" }] }
+          : { data: [{ id: "x" }], has_more: true, last_id: "x" },
+      ),
+    );
+  });
+  const p = profileOf({
+    ...input,
+    base,
+    protocol: "messages",
+    auth: "x-api-key",
+  });
+  assert.deepEqual(await listModels(p), ["a", "x"]);
+  await assert.rejects(
+    listModels({ ...p, modelsUrl: "https://example.com/x" }),
+    /同源/,
+  );
+});
+test("OpenAI models and missing route", async (t) => {
+  const base = await server(t, (req, res) => {
+    assert.equal(req.headers.authorization, "Bearer " + input.key);
+    if (req.url === "/v1/models")
+      res.end(JSON.stringify({ data: [{ id: "gpt" }, "flash"] }));
+    else res.writeHead(404).end();
+  });
+  assert.deepEqual(await listModels(profileOf({ ...input, base })), [
+    "flash",
+    "gpt",
+  ]);
+  await assert.rejects(
+    listModels(profileOf({ ...input, base, modelsPath: "/wrong" })),
+    /404/,
+  );
+});
+for (const stream of [true, false])
+  test(
+    "Ollama " + (stream ? "NDJSON" : "JSON") + " tags, FIM and completions",
+    async (t) => {
+      const base = await server(t, async (req, res) => {
+        assert.equal(req.headers.authorization, undefined);
+        if (req.url === "/api/tags")
+          return res.end(JSON.stringify({ models: [{ name: "qwen:7b" }] }));
+        assert.equal(req.url, "/api/generate");
+        let raw = "";
+        for await (const x of req) raw += x;
+        const data = JSON.parse(raw);
+        assert.equal(data.options.num_predict, 144);
+        assert.equal(data.prompt, "x = ");
+        assert.equal(data.suffix, ";");
+        if (!stream) return res.end(JSON.stringify({ response: "42;" }));
+        res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+        res.write('{"response":"4","done":false}\n{"res');
+        res.end('ponse":"2;","done":true}\n');
+      });
+      const p = profileOf({
+        base,
+        protocol: "ollama",
+        auth: "无认证",
+        model: "qwen:7b",
+        fim: true,
+      });
+      assert.deepEqual(await listModels(p), ["qwen:7b"]);
+      const m = measurements();
+      assert.equal(
+        await m.run(p, { ...opt, stream }, ctx, new AbortController()),
+        "42",
+      );
+      assert.equal(m.get(p).ok, 1);
+      assert.equal(m.get({ ...p, model: "other" }).count, 0);
+      assert.equal(
+        JSON.parse(build(p, opt, { task: "next-edit" }).body).format,
+        "json",
+      );
+    },
+  );
+test("latency summary with failures", () => {
+  assert.deepEqual(
+    stats([
+      { ok: true, first: 15, ms: 70 },
+      { ok: true, first: 35, ms: 110 },
+      { ok: false, ms: 500 },
+    ]),
+    { avg: 90, p95: 110, count: 3, ok: 2, first: 25, last: 500 },
+  );
+});
+test("strict edit validation", () => {
+  const context = { lines: [{ line: 2, text: "foo()" }] };
+  const edit = { line: 2, before: "foo()", after: "bar()" };
+  assert.deepEqual(parseEdit(JSON.stringify(edit), context), edit);
+  assert.equal(parseEdit("{}", context), undefined);
+  for (const change of [{ line: 4 }, { before: "fo()" }, { after: "a\nb" }])
+    assert.throws(() =>
+      parseEdit(JSON.stringify({ ...edit, ...change }), context),
+    );
+});
+test("bounded same-workspace related snippets", () => {
+  const doc = (file, code, lang = "java") => ({
+    uri: { scheme: "file", file },
+    languageId: lang,
+    lineCount: 1,
+    lineAt: () => ({ text: code }),
+  });
+  const current = doc("a", ""),
+    others = [
+      doc("a", "WeatherData"),
+      doc("b", "WeatherData temperature"),
+      doc("a", "WeatherData private", "python"),
+      doc("secret", "WeatherData secret"),
+      doc("a", "boring"),
+    ];
+  const r = snippets(
+    current,
+    others,
+    (u) => ({ uri: u.file === "secret" ? "a" : u.file }),
+    (d) => d.uri.file === "secret",
+    "WeatherData temperature",
+    "",
+  );
+  assert.deepEqual(r, ["WeatherData"]);
+});
+test("length preference responds to per-language feedback; reset discards counts", () => {
+  const learning = learn({ get: () => null, update: () => {} });
+  for (let i = 0; i < 10; i++) {
+    const { group } = learning.choose("java", 4);
+    learning.shown("java", group);
+    if (group === "short") learning.accepted("java", group);
+  }
+  assert.equal(learning.choose("java", 4).maxLines, 1);
+  assert.equal(learning.choose("python", 4).maxLines, 4);
+  learning.clear();
+  assert.equal(learning.choose("java", 4).maxLines, 4);
+});
+for (const scenario of ["approve", "cancel", "stale"])
+  test("NES preview " + scenario, async () => {
+    const actions = {},
+      applied = [];
+    const editor = {
+      document: {
+        version: 5,
+        lineCount: 1,
+        lineAt: () => ({ text: "old()", range: 1 }),
+        languageId: "js",
+      },
+      selection: { active: { line: 0, character: 1 } },
+      setDecorations() {},
+      revealRange() {},
+      edit(fn) {
+        fn({ replace: (range, text) => applied.push(text) });
+        return true;
+      },
+    };
+    const v = {
+      window: {
+        activeTextEditor: editor,
+        createTextEditorDecorationType: () => ({}),
+        createStatusBarItem: () => ({ show() {}, hide() {} }),
+        onDidChangeActiveTextEditor() {},
+        showInformationMessage: async () => {
+          if (scenario === "stale") editor.document.version++;
+          return scenario === "cancel" ? undefined : "应用";
+        },
+        showErrorMessage: (e) => assert.fail(e),
+      },
+      commands: { executeCommand() {} },
+      workspace: { onDidChangeTextDocument() {} },
+      ThemeColor: class {},
+      StatusBarAlignment: { Right: 1 },
+      TextEditorRevealType: { InCenterIfOutsideViewport: 1 },
+    };
+    const m = {};
+    new Function(
+      "module",
+      "require",
+      require("node:fs").readFileSync(require.resolve("../next"), "utf8"),
+    )(m, (id) => (id === "vscode" ? v : require("../services")));
+    m.exports.installNext({
+      register: (id, fn) => (actions[id] = fn),
+      allowed: () => true,
+      subscriptions: [],
+      run: async () =>
+        JSON.stringify({ line: 1, before: "old()", after: "new()" }),
+    });
+    await actions.next();
+    assert.deepEqual(applied, scenario === "approve" ? ["new()"] : []);
+  });
