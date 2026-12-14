@@ -2,6 +2,7 @@ name: Test and package VSIX
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -16,6 +17,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Verify version tag
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm test
       - run: npx --yes @vscode/vsce@4.1.1 package --no-dependencies --allow-missing-repository
       - uses: actions/upload-artifact@v4
@@ -23,3 +27,35 @@ jobs:
           name: Tabloom-VSIX
           path: '*.vsix'
           if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tabloom-VSIX
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          asset="dist/tabloom-$version.vsix"
+          test -s "$asset"
+          awk -v heading="# Tabloom $version" '
+            /^# / { if (found) exit; found = ($0 == heading); next }
+            found && NF { print }
+          ' CHANGELOG.md > notes.md
+          if [[ ! -s notes.md ]]; then
+            echo "Tabloom $GITHUB_REF_NAME" > notes.md
+          fi
+          gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag \
+            --title "Tabloom $GITHUB_REF_NAME" --notes-file notes.md
