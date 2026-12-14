@@ -1,6 +1,6 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { triggers } = require("../trigger");
+const { triggers } = require("../src/trigger");
 const wait = require("node:timers/promises").setTimeout;
 test("opening triggers once, native callbacks absorb debounce, rapid edits coalesce", async () => {
   const doc = { version: 1 },
@@ -48,7 +48,7 @@ test("opening triggers once, native callbacks absorb debounce, rapid edits coale
   assert.equal(calls, 2);
 });
 test("comment delimiters in quotes, CSS selectors, block comments and escapes", () => {
-  const { cursorKind } = require("../cursor");
+  const { cursorKind } = require("../src/cursor");
   for (const [s, l, k] of [
     ['"https://x" // note', "javascript", "comment"],
     ["#hero", "css", "code"],

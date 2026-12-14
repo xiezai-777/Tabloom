@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { profileOf, modelEndpoint, publicInfo } = require("../services");
+const { profileOf, modelEndpoint, publicInfo } = require("../src/services");
 const input = {
   mode: "fim",
   protocol: "chat",
@@ -48,7 +48,7 @@ function host(p) {
     ViewColumn: { Active: 1 },
   };
   const mod = {};
-  const path = require.resolve("../panel");
+  const path = require.resolve("../src/panel");
   new Function(
     "module",
     "require",
@@ -62,7 +62,7 @@ function host(p) {
   );
   const api = {
     state: () => ({ profiles: [p] }),
-    requests: require("../requests").connectionRequests(),
+    requests: require("../src/requests").connectionRequests(),
     options: () => ({ timeout: 2 }),
   };
   mod.exports.dashboard(api).open();

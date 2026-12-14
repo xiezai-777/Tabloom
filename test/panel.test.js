@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { runInNewContext } = require("node:vm");
-const { profileOf, publicInfo } = require("../services");
+const { profileOf, publicInfo } = require("../src/services");
 
 // Execute the webview's real event handlers without a VS Code dependency.
 function panel() {

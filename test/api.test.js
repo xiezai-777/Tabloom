@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const { build, clean, complete, endpoint } = require("../api");
+const { build, clean, complete, endpoint } = require("../src/api");
 const options = {
   maxTokens: 128,
   maxLines: 3,
@@ -243,7 +243,7 @@ async function fixture(t, outputs, protocol = "responses", initial) {
     },
   };
   const source = require("node:fs").readFileSync(
-    require.resolve("../extension"),
+    require.resolve("../src/extension"),
     "utf8",
   );
   const mod = {};
@@ -260,7 +260,7 @@ async function fixture(t, outputs, protocol = "responses", initial) {
         : id === "./next"
           ? { installNext: () => () => {} }
           : id.startsWith(".")
-            ? require("." + id)
+            ? require("node:module").createRequire(require.resolve("../src/extension"))(id)
             : require(id),
   );
   await mod.exports.activate({
@@ -634,7 +634,7 @@ test("delete aborts model list, benchmark, connection test and inline HTTP for t
   const api = fx.dashboard,
     p = api.state().profiles[0],
     other = new AbortController();
-  const { benchmark } = require("../latency");
+  const { benchmark } = require("../src/latency");
   const speed = new AbortController();
   const separate = api.requests.run("another", other, () => stopped);
   const pending = Promise.allSettled([

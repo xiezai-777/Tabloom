@@ -8,9 +8,9 @@ const {
   parseEdit,
   measurements,
   stats,
-} = require("../services");
-const { learn, snippets } = require("../adapt");
-const { build, complete } = require("../api");
+} = require("../src/services");
+const { learn, snippets } = require("../src/adapt");
+const { build, complete } = require("../src/api");
 const http = require("node:http");
 async function server(t, handler) {
   const s = http.createServer(handler);
@@ -250,8 +250,8 @@ for (const scenario of ["approve", "cancel", "stale"])
     new Function(
       "module",
       "require",
-      require("node:fs").readFileSync(require.resolve("../next"), "utf8"),
-    )(m, (id) => (id === "vscode" ? v : require("../services")));
+      require("node:fs").readFileSync(require.resolve("../src/next"), "utf8"),
+    )(m, (id) => (id === "vscode" ? v : require("../src/services")));
     m.exports.installNext({
       register: (id, fn) => (actions[id] = fn),
       allowed: () => true,
@@ -280,8 +280,8 @@ test("next edit retries transient failures once, separates timeout and cancellat
   new Function(
     "module",
     "require",
-    require("node:fs").readFileSync(require.resolve("../next"), "utf8"),
-  )(m, (id) => (id === "vscode" ? {} : require("../services")));
+    require("node:fs").readFileSync(require.resolve("../src/next"), "utf8"),
+  )(m, (id) => (id === "vscode" ? {} : require("../src/services")));
   const request = m.exports.requestEdit;
   let n = 0;
   assert.equal(

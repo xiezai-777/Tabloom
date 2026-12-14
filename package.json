@@ -1,10 +1,10 @@
 {
   "name": "tabloom",
   "displayName": "Tabloom · 自定义代码补全",
-  "description": "连接 Ollama、OpenAI Responses、Chat Completions 或 Anthropic Messages，自动获取模型，提供行内补全和下一处编辑预测。",
+  "description": "自定义模型与端点，支持 FIM、OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama。流式行内补全、跨文件上下文和下一处编辑预测。",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -27,7 +27,8 @@
   "activationEvents": [
     "onStartupFinished"
   ],
-  "main": "./extension.js",
+  "main": "./src/extension.js",
+  "repository": { "type": "git", "url": "https://github.com/xieshzai233/Tabloom.git" },
   "scripts": {
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies --allow-missing-repository"

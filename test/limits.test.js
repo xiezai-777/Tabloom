@@ -1,9 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { complete } = require("../api");
-const { listModels } = require("../services");
-const { streamBytes, readJSON } = require("../response");
+const { complete } = require("../src/api");
+const { listModels } = require("../src/services");
+const { streamBytes, readJSON } = require("../src/response");
 const { Readable } = require("node:stream");
 const http = require("node:http");
 

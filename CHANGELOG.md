@@ -1,3 +1,18 @@
+# Tabloom 1.4.0
+
+- 新增 FIM 预设、流式补全、低延迟模型和分模式耗时统计。
+- 改善长文件、HTML、CSS 自动触发，修复行首 Tab 和多行缩进，支持注释续写。
+- 下一处编辑支持局部匹配和网络重试，应用前可预览。
+- 新地址在面板内确认，已保存地址直接保存。加强敏感文件排除、响应大小限制和请求取消。
+- 整理源码至 src/，更新中英文使用说明。
+
+## English
+
+- Added FIM presets, streaming suggestions, fast-model routing and per-mode latency metrics.
+- Improved automatic triggers in long files, HTML and CSS. Fixed Tab acceptance and multiline indentation.
+- Added comment continuation, next-edit anchor matching and network retries.
+- Moved connection confirmation into the dashboard and tightened sensitive-file filtering, response limits and cancellation.
+
 # Tabloom 1.3.3
 
 - 增加侧栏导航和连接快捷入口，调整响应统计与窄窗口布局。

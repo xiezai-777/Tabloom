@@ -436,7 +436,7 @@ async function activate(context) {
   }
   async function prefs(values) {
     const props =
-      require("./package.json").contributes.configuration.properties;
+      require("../package.json").contributes.configuration.properties;
     for (const [k, value] of Object.entries(values)) {
       const prop = props["tabloom." + k];
       if (k === "systemPrompt" && value?.length > 4000)

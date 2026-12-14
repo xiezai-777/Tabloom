@@ -1,7 +1,7 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const s = require("../smart"),
-  { build, clean } = require("../api");
+const s = require("../src/smart"),
+  { build, clean } = require("../src/api");
 test("smart trigger avoids mid-word edits and redundant delimiters", () => {
   for (const pair of [
     ["abc", "def"],

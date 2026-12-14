@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createConflicts } = require("../conflicts");
+const { createConflicts } = require("../src/conflicts");
 const nes = "nextEditSuggestions.enabled";
 function fixture(global = {}, extensions = ["github.copilot-chat"]) {
   const f = {

@@ -49,7 +49,7 @@ function dashboard(api) {
     const panel = page,
       nonce = crypto.randomBytes(18).toString("hex");
     const read = (file) =>
-      fs.readFileSync(path.join(__dirname, "media", file), "utf8");
+      fs.readFileSync(path.join(__dirname, "..", "media", file), "utf8");
     page.onDidDispose(() => {
       page = undefined;
       speed?.abort();

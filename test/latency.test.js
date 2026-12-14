@@ -2,9 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const { build, networkFailure } = require("../api");
-const { measurements, publicInfo, profileOf } = require("../services");
-const { tune, route, benchmark, recommend } = require("../latency");
+const { build, networkFailure } = require("../src/api");
+const { measurements, publicInfo, profileOf } = require("../src/services");
+const { tune, route, benchmark, recommend } = require("../src/latency");
 const opt = {
   stream: true,
   timeout: 2,

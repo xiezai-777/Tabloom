@@ -2,14 +2,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const { build, complete } = require("../api");
+const { build, complete } = require("../src/api");
 const {
   profileOf,
   publicInfo,
   measurements,
   listModels,
-} = require("../services");
-const { streamingProvider, recentCompletions } = require("../inline");
+} = require("../src/services");
+const { streamingProvider, recentCompletions } = require("../src/inline");
 const { readFileSync } = require("node:fs");
 const { setTimeout: wait } = require("node:timers/promises");
 const ctx = { prefix: "return ", suffix: ";", language: "javascript" };
