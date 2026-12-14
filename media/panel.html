@@ -18,7 +18,13 @@
 </nav>
 
 <section class="library">
-<div class="row"><h2>我的连接 <span id="count"></span></h2><button id="add" class="link"><i data-i="plus"></i>新建</button></div>
+<div id="starters" hidden>
+<h2>快速配置</h2>
+<button data-protocol="chat"><i data-i="chat"></i><span>OpenAI 兼容<small>Chat Completions</small></span></button>
+<button data-protocol="messages"><i data-i="messages"></i><span>Anthropic<small>Messages</small></span></button>
+<button data-protocol="ollama"><i data-i="ollama"></i><span>本地 Ollama<small>127.0.0.1:11434</small></span></button>
+</div>
+<div id="savedHeading" class="row"><h2>我的连接 <span id="count"></span></h2><button id="add" class="link"><i data-i="plus"></i>新建</button></div>
 <div id="profiles" aria-label="已保存的连接"></div>
 </section>
 </aside>
@@ -27,17 +33,17 @@
 <section class="editor">
 <div class="row heading"><h2 id="title">新建连接</h2><span id="current"></span><button id="remove" class="danger" aria-label="删除连接" title="删除连接"><i data-i="trash"></i></button></div>
 <form id="connection" autocomplete="off">
-<div class="pair">
 <label>连接名称<input id="name" placeholder="日常开发" maxlength="60"></label>
-<label>接口协议<select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select></label></div>
+<label>接口协议<select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select></label>
 <label>Base URL<span class="field"><input id="base" required type="url" spellcheck="false" placeholder="https://example.com/v1"></span></label>
-<div class="pair auth">
 <label>认证方式<select id="auth"><option>Bearer</option><option>x-api-key</option><option>无认证</option></select></label>
-<label id="secret">API Key<span class="field"><input id="key" type="password" autocomplete="off" placeholder=""></span></label></div>
+<label id="secret"><span class="keyLabel"><i data-i="key"></i>API Key</span><input id="key" type="password" autocomplete="off" placeholder="输入 API Key"></label>
+<div class="modelField">
 <div class="row modelhead"><label for="model">模型<small id="modelCount"></small></label><button type="button" class="link" id="fetch"><i data-i="refresh"></i>刷新</button></div>
 <div class="picker field"><input id="model" required spellcheck="false" placeholder="搜索或输入模型 ID" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false"><i data-i="down"></i><div id="results" role="listbox" hidden></div></div>
 <p id="hint" role="status"></p>
-<details><summary><i data-i="down"></i>高级选项</summary>
+</div>
+<details class="advanced"><summary><i data-i="prefs"></i>高级选项<i data-i="down"></i></summary>
 <label class="check"><input id="exact" type="checkbox">使用完整地址</label>
 <label>模型列表路径<input id="modelsPath" placeholder="默认自动识别"></label>
 <label id="compatBox" title="Responses 省略 store，Chat 使用 max_tokens" class="check"><input id="compat" type="checkbox">兼容模式</label>

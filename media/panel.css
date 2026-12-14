@@ -22,7 +22,7 @@ h2 { color: var(--vscode-settings-headerForeground, inherit); font-size: 1.13em;
 .row { justify-content: space-between; }
 .heading { justify-content: flex-start; gap: 12px; }
 .heading, .library .row, .metrics .row, .prefgrid h2 { min-height: 26px; margin-bottom: 12px; }
-small, #subject, #hint, #empty, #profiles p, .caption, #current {
+small, #subject, #hint, #empty, .caption, #current {
   font-size: .94em; color: var(--muted); overflow-wrap: anywhere;
 }
 #count, em, #extra {
@@ -70,10 +70,8 @@ button:disabled { opacity: .5; cursor: default; }
 i, .symbol { display: inline-flex; flex: none; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pair { display: grid; grid-template-columns: repeat(2,1fr); gap: 0 16px; }
-.auth { grid-template-columns: 32% 1fr; }
-.auth.single { grid-template-columns: 1fr; }
 label { display: block; }
-.pair label, .settings > label, #connection > label, details label { margin-bottom: 14px; }
+.pair label, .settings > label, details label { margin-bottom: 14px; }
 input:not([type=checkbox]), select, textarea {
   display: block; width: 100%; margin-top: 5px; padding: 4px 7px;
   background: var(--vscode-input-background,#313131);
@@ -116,7 +114,7 @@ input[type=checkbox]:focus-visible { outline-offset: 2px; }
 #hint:empty { display: none; }
 details { margin-top: 14px; }
 summary { cursor: pointer; padding: 4px 0; width: fit-content; }
-details:not([open]) summary i { transform: rotate(-90deg); }
+.shortcuts:not([open]) summary i { transform: rotate(-90deg); }
 details .check { margin: 4px 0; }
 .shortcuts .row { padding: 5px; }
 kbd { background: var(--vscode-keybindingLabel-background,#80808025); border: 1px solid var(--vscode-keybindingLabel-border,var(--line)); padding: 0 4px; border-radius: 3px; }
@@ -155,7 +153,6 @@ nav button[aria-pressed=true] {
 .library h2, .library button.link { font-size: .94em; }
 .library h2 { color: var(--muted); }
 #profiles { display: grid; gap: 4px; }
-#profiles p { margin: 4px 10px; }
 .entry { border-radius: 5px; padding: 8px 10px; }
 .entry.active { background: var(--vscode-list-inactiveSelectionBackground, #80808026); }
 .entry .symbol { opacity: .85; }
@@ -231,4 +228,64 @@ summary { width: 100%; gap: 8px; }
   .buttons button { padding-inline: 9px; }
   .content { padding: 14px; }
   nav i { display: none; }
+}
+
+
+/* Connection editor */
+#starters h2 { margin: 0 10px 8px; font-size: 1em; color: inherit; }
+#starters button {
+  width: 100%; padding: 10px; gap: 10px; text-align: left; justify-content: flex-start;
+  color: inherit; background: none; border-color: var(--border);
+}
+#starters button:hover { background: var(--hover); }
+#starters i { color: var(--accent); background: var(--tint); padding: 7px; border-radius: 7px; }
+#starters small { display: block; margin-top: 1px; }
+#connection {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 2.6vh, 30px);
+  font-size: max(14px, 1.05em);
+}
+#connections .heading { margin-bottom: clamp(16px, 3vh, 34px); }
+#connection label:not(.check), .advanced summary {
+  color: var(--vscode-settings-headerForeground, var(--vscode-foreground, inherit));
+  font-weight: 600;
+}
+#connection input:not([type=checkbox]), #connection select {
+  font-weight: 400; margin-top: 7px; padding-inline: 11px;
+  height: max(2.5em, clamp(35px, 4.8vh, 43px));
+}
+#connection #model { padding-right: 32px; }
+#connection .buttons { margin: 0; gap: 10px; }
+#connection .buttons button { min-height: 36px; }
+.keyLabel { display: flex; gap: 6px; align-items: center; }
+.keyLabel i { color: var(--accent); }
+#connection #key { border-color: color-mix(in srgb, var(--accent) 65%, transparent); }
+#connection .advanced { margin: 0; padding: 0; }
+.advanced summary {
+  padding: 11px 13px; border-radius: 5px; gap: 9px;
+  background: var(--surface);
+}
+.advanced summary:hover { background: var(--hover); }
+.advanced summary i:last-child { margin-left: auto; color: var(--accent); }
+.advanced summary i:last-child svg { width: 20px; height: 20px; stroke-width: 2.4; }
+.advanced[open] summary i:last-child { transform: rotate(180deg); }
+.advanced[open] summary { border-bottom: 1px solid var(--line); }
+.advanced label { margin-inline: 12px; }
+.advanced .check { padding-inline: 0; }
+@media (max-width: 700px) {
+  #starters { display: flex; flex-wrap: wrap; gap: 6px; }
+  #starters h2, #starters small { display: none; }
+  #starters button { width: auto; padding: 4px; font-size: .92em; gap: 4px; }
+  #starters i { padding: 3px; }
+  #connection { gap: 15px; }
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) #connection #key {
+  border-color: var(--vscode-contrastBorder, currentColor);
+}
+@media (max-height: 700px) and (min-width: 701px) {
+  .content:has(#connections:not([hidden])) { padding-block: 16px; }
+  #connections .heading { margin-bottom: 12px; }
+  #connection { gap: 10px; }
+  #connection input:not([type=checkbox]), #connection select { margin-top: 4px; }
+  .advanced summary { padding-block: 8px; }
 }

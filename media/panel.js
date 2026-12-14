@@ -40,6 +40,7 @@ function hint(text, error = false) {
 }
 let testing = false;
 const paths = {
+  key: "M14 13a6 6 0 1 0-3-3L3 18v4h4v-3h3v-3h2zM16 7h.01",
   mark: "M3 5h18M7 10h10M12 10v10m5-5-5 5-5-5",
   plug: "M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3",
   prefs: "M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z",
@@ -161,7 +162,9 @@ function render() {
       : "";
   $("current").classList.toggle("draft", dirty);
   $("profiles").replaceChildren();
-  if (!profiles.length) $("profiles").append(el("p", "暂无连接"));
+  $("savedHeading").hidden = !profiles.length;
+  $("profiles").hidden = !profiles.length;
+  $("starters").hidden = profiles.length > 0;
   for (const p of profiles) {
     const btn = el("button", "");
     btn.className = "entry" + (p.id === id ? " active" : "");
@@ -209,9 +212,6 @@ function render() {
 }
 function sync() {
   const type = $("protocol").value;
-  document
-    .querySelector(".auth")
-    .classList.toggle("single", $("auth").value === "无认证");
   $("secret").hidden = $("auth").value === "无认证";
   $("fimBox").hidden = type !== "ollama";
   $("compatBox").hidden = !["responses", "chat"].includes(type);
@@ -241,7 +241,7 @@ function edit(p) {
   $("compat").checked = !!p?.compat;
   $("fim").checked = !!p?.fim;
   $("title").textContent = p ? "编辑连接" : "新建连接";
-  $("key").placeholder = p?.hasKey ? "留空沿用" : "";
+  $("key").placeholder = p?.hasKey ? "留空沿用" : "输入 API Key";
   hint(p?.hasQuery ? "地址含参数，请用快速配置" : "");
   sync();
   render();
@@ -350,6 +350,7 @@ $("protocol").onchange = () => {
   $("auth").value =
     t === "messages" ? "x-api-key" : t === "ollama" ? "无认证" : "Bearer";
   $("key").value = "";
+  $("key").placeholder = "输入 API Key";
   $("model").value = "";
   $("exact").checked = false;
   $("modelsPath").value = "";
@@ -359,6 +360,25 @@ $("protocol").onchange = () => {
   sync();
   queue();
 };
+// Use the same protocol defaults as the dropdown. Never replace an edited connection.
+for (const button of $("starters").querySelectorAll("button")) {
+  button.onclick = () => {
+    $("connectionsTab").click();
+    const protocol = $("protocol");
+    if (protocol.value !== button.dataset.protocol) {
+      if ($("key").value || $("model").value || $("modelsPath").value || $("exact").checked ||
+          ($("base").value && $("base").value !== "http://127.0.0.1:11434")) {
+        protocol.focus();
+        hint("已有输入，请在接口协议中切换");
+        return;
+      }
+      protocol.value = button.dataset.protocol;
+      protocol.dispatchEvent(new Event("input", { bubbles: true }));
+      protocol.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    $(protocol.value === "ollama" ? "model" : "base").focus();
+  };
+}
 $("auth").onchange = () => {
   $("key").value = "";
   sync();
