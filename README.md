@@ -8,7 +8,9 @@ Use your own API or local Ollama for inline completion in VS Code. Press `Tab` t
 
 [中文](#中文) · [English](#english) · [功能演示 / Demos](#功能演示--demos) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
 
-演示使用 Tabloom 1.4.4 与本地模拟响应。 · Recorded with Tabloom 1.4.4 and simulated local responses.
+首图实录使用本机转发至 DeepSeek 官方 FIM，已剪短等待时间。下方多行编辑与面板演示使用模拟响应。
+
+The first clip uses the official DeepSeek FIM API via a local relay, with wait time shortened. The next-edit and dashboard examples below use simulated responses.
 
 ## 中文
 
