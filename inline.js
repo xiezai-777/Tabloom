@@ -43,7 +43,61 @@ function streamingProvider(v, subscriptions, produce) {
   let current,
     completed,
     accepted,
+    committed,
     serial = 0;
+  // During hide -> trigger VS Code briefly has no native suggestion for Tab.
+  let gap, release;
+  function clearGap() {
+    if (!gap) return;
+    gap = undefined;
+    clearTimeout(release);
+    void v.commands.executeCommand("setContext", "tabloom.refreshing", false);
+  }
+  if (v.commands.registerCommand)
+    subscriptions.push(
+      v.commands.registerCommand("tabloom.acceptRefreshing", async () => {
+        const job = gap,
+          editor = w.activeTextEditor;
+        clearGap();
+        if (
+          !job ||
+          !editor ||
+          !valid(job) ||
+          !job.items?.length ||
+          editor.selections.length !== 1 ||
+          !editor.selection.isEmpty
+        )
+          return v.commands.executeCommand("tab");
+        const item = job.items[0];
+        cancel(job);
+        const inserted = await editor.edit((edit) =>
+          edit.insert(job.doc.positionAt(job.offset), item.insertText),
+        );
+        if (!inserted || job.doc.version !== job.version + 1) return;
+        markCommit(
+          job.doc,
+          job.offset + insertedLength(job.doc, item.insertText),
+        );
+        const feedback = item.command?.arguments?.[2];
+        if (feedback)
+          void v.commands.executeCommand("tabloom.accepted", feedback);
+      }),
+    );
+  function insertedLength(doc, text) {
+    return doc.eol === 2 ? text.replace(/\n/g, "\r\n").length : text.length;
+  }
+  function markCommit(doc, offset) {
+    // VS Code automatically asks again after accepting an inline suggestion.
+    // Only suppress the request at this exact insertion, never the next edit.
+    committed = { doc, version: doc.version, offset };
+    if (
+      current?.auto &&
+      current.doc === doc &&
+      current.version === doc.version &&
+      current.offset === offset
+    )
+      cancel();
+  }
   function retire(job) {
     // A model can finish before VS Code applies the final trigger.
     completed = job.items?.length
@@ -61,29 +115,41 @@ function streamingProvider(v, subscriptions, produce) {
   // Append only the missing part of that exact, single insertion.
   if (v.commands.registerCommand)
     subscriptions.push(
-      v.commands.registerCommand("tabloom.finishStream", async (id, shown) => {
-        const a = accepted;
-        accepted = undefined;
-        const editor = w.activeTextEditor;
-        if (
-          !a ||
-          a.id !== id ||
-          editor?.document !== a.doc ||
-          a.doc.version !== a.version ||
-          a.inserted !== shown ||
-          !a.text.startsWith(shown) ||
-          a.text === shown
-        )
-          return;
-        const end = a.doc.positionAt(a.end);
-        await editor.edit(
-          (edit) => edit.insert(end, a.text.slice(shown.length)),
-          { undoStopBefore: false, undoStopAfter: true },
-        );
-      }),
+      v.commands.registerCommand(
+        "tabloom.finishStream",
+        async (id, shown, feedback) => {
+          if (feedback)
+            void v.commands.executeCommand("tabloom.accepted", feedback);
+          const a = accepted;
+          accepted = undefined;
+          const editor = w.activeTextEditor;
+          if (
+            !a ||
+            a.id !== id ||
+            editor?.document !== a.doc ||
+            a.doc.version !== a.version ||
+            a.inserted !== shown ||
+            !a.text.startsWith(shown)
+          )
+            return;
+          markCommit(a.doc, a.end);
+          if (a.text === shown) return;
+          const end = a.doc.positionAt(a.end);
+          const appended = await editor.edit(
+            (edit) => edit.insert(end, a.text.slice(shown.length)),
+            { undoStopBefore: false, undoStopAfter: true },
+          );
+          if (appended && a.doc.version === a.version + 1)
+            markCommit(
+              a.doc,
+              a.end + insertedLength(a.doc, a.text.slice(shown.length)),
+            );
+        },
+      ),
     );
   function cancel(job = current) {
     if (!job || job !== current) return;
+    if (job === gap) clearGap();
     current = undefined;
     clearTimeout(job.timer);
     job.controller.abort();
@@ -110,9 +176,21 @@ function streamingProvider(v, subscriptions, produce) {
       job.refreshing = true;
       const snapshot = job.items;
       try {
+        if (w.activeTextEditor.edit && job.items.length) {
+          clearTimeout(release);
+          if (gap !== job) {
+            gap = job;
+            await v.commands.executeCommand(
+              "setContext",
+              "tabloom.refreshing",
+              true,
+            );
+          }
+          if (!valid(job)) return cancel(job);
+        }
         // A trigger alone can reuse the still-visible item at the same cursor.
         await v.commands.executeCommand("editor.action.inlineSuggest.hide");
-        if (!valid(job)) return;
+        if (!valid(job)) return cancel(job);
         if (job.items.length)
           await v.commands.executeCommand(
             "editor.action.inlineSuggest.trigger",
@@ -124,13 +202,24 @@ function streamingProvider(v, subscriptions, produce) {
       }
       if (!valid(job)) return cancel(job);
       if (job.items !== snapshot) refresh(job);
-      else if (job.done) retire(job);
+      else if (gap === job) {
+        release = setTimeout(() => {
+          clearGap();
+          if (current === job && job.done && !job.timer && !job.refreshing)
+            retire(job);
+        }, 70);
+      } else if (job.done) retire(job);
     }, 0);
   }
   const watch = (owner, event, fn) => {
     if (owner[event]) subscriptions.push(owner[event](fn));
   };
   watch(v.workspace, "onDidChangeTextDocument", (e) => {
+    if (
+      committed?.doc === e.document &&
+      committed.version !== e.document.version
+    )
+      committed = undefined;
     const job = current || completed;
     if (accepted?.doc === e.document) accepted = undefined;
     if (job?.doc !== e.document || e.document.version === job.version) return;
@@ -158,9 +247,10 @@ function streamingProvider(v, subscriptions, produce) {
     if (current?.doc === d) cancel();
     if (completed?.doc === d) completed = undefined;
     if (accepted?.doc === d) accepted = undefined;
+    if (committed?.doc === d) committed = undefined;
   });
   function reset() {
-    completed = accepted = undefined;
+    completed = accepted = committed = undefined;
     cancel();
   }
   watch(w, "onDidChangeActiveTextEditor", reset);
@@ -173,6 +263,16 @@ function streamingProvider(v, subscriptions, produce) {
     async provideInlineCompletionItems(doc, pos, ctx, token) {
       if (token.isCancellationRequested) return [];
       const offset = doc.offsetAt(pos);
+      const auto =
+        ctx.triggerKind === (v.InlineCompletionTriggerKind?.Automatic ?? 1);
+      if (
+        auto &&
+        committed?.doc === doc &&
+        committed.version === doc.version &&
+        committed.offset === offset
+      )
+        return [];
+      committed = undefined;
       if (ctx.selectedCompletionInfo) {
         cancel();
         return [];
@@ -193,11 +293,17 @@ function streamingProvider(v, subscriptions, produce) {
       });
       const job = (current = {
         id: ++serial,
+        auto,
         doc,
         offset,
         version: doc.version,
         controller,
         resolve,
+      });
+      const acceptCommand = (text, feedback) => ({
+        command: "tabloom.finishStream",
+        title: "接受流式补全",
+        arguments: [job.id, text, feedback],
       });
       const sub = token.onCancellationRequested(() => cancel(job));
       const emit = (text) => {
@@ -205,11 +311,7 @@ function streamingProvider(v, subscriptions, produce) {
         job.text = text;
         const initial = !job.items;
         const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
-        item.command = {
-          command: "tabloom.finishStream",
-          title: "接受流式补全",
-          arguments: [job.id, text],
-        };
+        item.command = acceptCommand(text);
         job.items = [item];
         if (initial) {
           sub.dispose();
@@ -230,9 +332,17 @@ function streamingProvider(v, subscriptions, produce) {
           items[0].insertText !== job.text ||
           items[0].command
         ) {
+          if (items.length === 1) {
+            const item = items[0];
+            const feedback =
+              item.command?.command === "tabloom.accepted"
+                ? item.command.arguments[0]
+                : undefined;
+            item.command = acceptCommand(item.insertText, feedback);
+          }
           job.items = items;
           refresh(job);
-        } else if (!job.timer && !job.refreshing) retire(job);
+        } else if (gap !== job && !job.timer && !job.refreshing) retire(job);
       };
       produce(doc, pos, ctx, controller, emit).then(finish, () => finish([]));
       const result = await first;

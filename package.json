@@ -278,6 +278,11 @@
     },
     "keybindings": [
       {
+        "command": "tabloom.acceptRefreshing",
+        "key": "tab",
+        "when": "tabloom.refreshing && editorTextFocus && !editorReadonly && !inlineSuggestionVisible && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
+      },
+      {
         "command": "tabloom.trigger",
         "key": "ctrl+alt+space",
         "mac": "cmd+alt+space",

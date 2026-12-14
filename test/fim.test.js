@@ -406,3 +406,98 @@ for (const finished of [false, true])
       assert.equal(text, "fibonacci(n)");
     },
   );
+
+for (const route of ["native", "refresh gap"]) {
+  test(
+    "Tab commits once without a follow-up request via " + route,
+    async () => {
+      const commands = {};
+      const doc = { version: 1, offsetAt: (x) => x, positionAt: (x) => x };
+      let calls = 0,
+        text = "",
+        send,
+        changed,
+        controller,
+        hidden,
+        tabCount = 0;
+      const hiding = new Promise((resolve) => (hidden = resolve));
+      const editor = {
+        document: doc,
+        selection: { active: 0, isEmpty: true },
+        selections: [{}],
+        async edit(fn) {
+          fn({
+            insert: (at, value) => {
+              assert.equal(at, text.length);
+              text += value;
+              doc.version++;
+              editor.selection.active = text.length;
+              changed({
+                document: doc,
+                contentChanges: [
+                  { text: value, rangeOffset: at, rangeLength: 0 },
+                ],
+              });
+            },
+          });
+          return true;
+        },
+      };
+      const v = {
+        window: { activeTextEditor: editor },
+        workspace: { onDidChangeTextDocument: (fn) => (changed = fn) },
+        commands: {
+          registerCommand: (id, fn) => (commands[id] = fn),
+          executeCommand: async (id) => {
+            if (id === "editor.action.inlineSuggest.hide") hidden();
+            if (id === "tab") tabCount++;
+          },
+        },
+        InlineCompletionItem: class {
+          constructor(t) {
+            this.insertText = t;
+          }
+        },
+        Range: class {},
+      };
+      const provider = streamingProvider(v, [], async (d, p, c, ctrl, emit) => {
+        calls++;
+        if (calls > 1) return [];
+        controller = ctrl;
+        send = emit;
+        emit("fib");
+        return new Promise(
+          (resolve) => (ctrl.signal.onabort = () => resolve([])),
+        );
+      });
+      const ask = (triggerKind = 1) =>
+        provider.provideInlineCompletionItems(
+          doc,
+          text.length,
+          { triggerKind },
+          { onCancellationRequested: () => ({ dispose() {} }) },
+        );
+      const [first] = await ask();
+      if (route === "native") {
+        await editor.edit((edit) => edit.insert(0, first.insertText));
+        await commands[first.command.command](...first.command.arguments);
+        assert.equal(text, "fib");
+      } else {
+        send("fibonacci(n)");
+        await hiding;
+        await commands["tabloom.acceptRefreshing"]();
+        assert.equal(text, "fibonacci(n)");
+      }
+      assert(controller.signal.aborted);
+      assert.deepEqual(await ask(), []);
+      assert.equal(calls, 1);
+      await commands["tabloom.acceptRefreshing"]();
+      assert.equal(tabCount, 1);
+      await ask(0);
+      assert.equal(calls, 2);
+      await editor.edit((edit) => edit.insert(text.length, " + "));
+      await ask();
+      assert.equal(calls, 3);
+    },
+  );
+}
