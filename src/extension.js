@@ -11,7 +11,6 @@ const names = {
   messages: "Anthropic Messages",
   ollama: "Ollama",
 };
-const storage = "tabloom.connection.v1";
 const config = () => ws.getConfiguration("tabloom");
 function options() {
   const c = config();
@@ -174,17 +173,20 @@ async function setup(old) {
 let conflicts;
 async function activate(context) {
   const { secrets, globalState, subscriptions } = context;
-  const { randomUUID } = require("node:crypto");
-  const {
-    measurements,
-    listModels,
-    nextEditProfile,
-    restoreProfile,
-  } = require("./services");
-  const metrics = measurements();
+
+  const {measurements,nextEditProfile}=require("./services");
+  const metrics=measurements();
+  const {learn}=require("./adapt");
+  const requests=require("./requests").connectionRequests();
+  const conn=require("./connections").connections(v,context,requests,{
+    reset,names, refresh:()=>conflicts.refresh(),removed:()=>{metrics.clear();panel.update("init")}
+  });
+  const {save,select,remove}=conn;
+  let panel,resetNext;
+  const {randomUUID}=require("node:crypto"),{listModels}=require("./services");
+  let running; const {snippets}=require("./adapt");
+  let cache,speculative;
   const recent = recentCompletions();
-  let provider;
-  const { learn, snippets } = require("./adapt");
   const learning = learn(globalState);
   const acceptance = new Map();
   const forget = async () => {
@@ -203,69 +205,15 @@ async function activate(context) {
       }),
     );
   }
-  const empty = () => ({ profiles: [], active: null });
-  function decode(raw) {
-    if (raw == null) return empty();
-    const x = JSON.parse(raw);
-    const result = Array.isArray(x?.profiles)
-      ? x
-      : {
-          profiles: [{ ...x, id: "legacy", name: new URL(x.url).host }],
-          active: "legacy",
-        };
-    for (const p of result.profiles) {
-      if (
-        !p?.id ||
-        typeof p.name !== "string" ||
-        typeof p.model !== "string" ||
-        !Object.hasOwn(names, p.protocol)
-      )
-        throw Error("invalid profile");
-      endpoint(p.url, p.protocol);
-      if (p.base) new URL(p.base);
-    }
-    result.profiles = result.profiles.map(restoreProfile);
-    return result;
-  }
-  async function readConnections() {
-    let raw;
-    try {
-      raw = await secrets.get(storage);
-    } catch {
-      void w.showErrorMessage("无法读取连接数据，请检查密钥存储");
-      return empty();
-    }
-    try {
-      return decode(raw);
-    } catch {
-      void w
-        .showWarningMessage("连接数据损坏，已重置", "清除")
-        .then(async (choice) => {
-          if (choice === "清除" && (await secrets.get(storage)) === raw)
-            await secrets.delete(storage);
-        })
-        .catch(() => w.showErrorMessage("无法清除损坏的连接数据"));
-      return empty();
-    }
-  }
-  let state = empty(),
-    profile;
-  let paused = globalState.get("paused", false),
-    running,
-    failure = "",
-    cache,
-    panel,
-    resetNext,
-    speculative;
   conflicts = require("./conflicts").createConflicts(
     v,
     globalState,
-    () => !!profile && !paused && ws.isTrusted && config().get("auto"),
+    () => !!conn.profile && !conn.paused && ws.isTrusted && config().get("auto"),
     () => panel?.update(),
   );
-  const requests = require("./requests").connectionRequests();
   const { visuals, latencyColor } = require("./visual");
   const effects = visuals(v, subscriptions);
+  let failure="";
   const latency = w.createStatusBarItem(v.StatusBarAlignment.Right, 51.5);
   latency.command = "tabloom.menu";
   let busy = false;
@@ -289,16 +237,16 @@ async function activate(context) {
   const status = w.createStatusBarItem(v.StatusBarAlignment.Right, 51);
   status.command = "tabloom.menu";
   function render() {
-    const stat = profile && metrics.get(profile);
-    const title = !profile
+    const stat = conn.profile && metrics.get(conn.profile);
+    const title = !conn.profile
       ? "配置"
-      : paused
+      : conn.paused
         ? "暂停"
         : failure
           ? "请求失败"
-          : (isFim(profile) ? "FIM" : "Chat") +
+          : (isFim(conn.profile) ? "FIM" : "Chat") +
             " · " +
-            profile.name.slice(0, 17) +
+            conn.profile.name.slice(0, 17) +
             (!effects.enabled && stat.last != null
               ? " · " + stat.last + " ms"
               : "");
@@ -312,11 +260,11 @@ async function activate(context) {
           : "$(code)") +
       " Tabloom " +
       title;
-    status.tooltip = profile
+    status.tooltip = conn.profile
       ? [
-          (isFim(profile) ? "FIM" : names[profile.protocol]) +
+          (isFim(conn.profile) ? "FIM" : names[conn.profile.protocol]) +
             " · " +
-            profile.model,
+            conn.profile.model,
           ...metrics.compare(),
           "本次会话最近 " +
             stat.count +
@@ -325,7 +273,7 @@ async function activate(context) {
             " ms · P95 " +
             (stat.p95 ?? "—") +
             " ms",
-          stat.recent?.model && stat.recent.model !== profile.model
+          stat.recent?.model && stat.recent.model !== conn.profile.model
             ? "最近使用 " + stat.recent.model
             : "",
           failure,
@@ -334,7 +282,7 @@ async function activate(context) {
           .join("\n")
       : "点击配置连接";
     status.show();
-    if (effects.enabled && !paused && !failure && stat?.last != null) {
+    if (effects.enabled && !conn.paused && !failure && stat?.last != null) {
       latency.text = String(stat.last).padStart(5, "\u2007") + " ms";
       latency.color = new v.ThemeColor(latencyColor(stat.last));
       // Keep a readable text equivalent even on low-contrast status bars.
@@ -359,81 +307,6 @@ async function activate(context) {
     resetNext?.();
     render();
     panel?.update();
-  }
-  function load(next) {
-    for (const old of state.profiles) {
-      const updated = next.profiles.find((p) => p.id === old.id);
-      if (
-        !updated ||
-        updated.key !== old.key ||
-        updated.url !== old.url ||
-        updated.modelsUrl !== old.modelsUrl
-      )
-        requests.abort(old.id);
-    }
-    state = next;
-    profile = state.profiles.find((p) => p.id === state.active);
-    reset();
-    return conflicts.refresh();
-  }
-  async function persist(profiles, active) {
-    const next = { profiles, active };
-    const removed = state.profiles
-      .filter((old) => !profiles.some((p) => p.id === old.id))
-      .map((p) => p.id);
-    await requests.removing(removed, async () => {
-      if (removed.includes(profile?.id)) reset();
-      if (profiles.length) await secrets.store(storage, JSON.stringify(next));
-      else await secrets.delete(storage);
-      await load(next);
-    });
-  }
-  async function save(p, approved = false) {
-    if (
-      !approved &&
-      !(await w.showWarningMessage(
-        "保存并启用 " + p.model + "？",
-        {
-          modal: true,
-          detail:
-            "补全将向 " +
-            p.url +
-            " 发送光标附近代码，可能产生费用。" +
-            (p.modelsUrl ? "\n模型列表请求将发往 " + p.modelsUrl + "。" : "") +
-            "\n请确认地址可信。",
-        },
-        "保存并启用",
-      ))
-    )
-      return false;
-    const list = state.profiles.filter((x) => x.id !== p.id);
-    await persist([...list, p], p.id);
-    paused = false;
-    await globalState.update("paused", false);
-    await conflicts.refresh();
-    reset();
-    return true;
-  }
-  async function select(id) {
-    if (!state.profiles.some((x) => x.id === id)) return;
-    await persist(state.profiles, id);
-    await commands.executeCommand("editor.action.inlineSuggest.hide");
-  }
-  async function remove(p) {
-    if (
-      !(await w.showWarningMessage(
-        "删除连接 " + p.name + " 和对应密钥？",
-        { modal: true },
-        "删除",
-      ))
-    )
-      return;
-    metrics.clear();
-    await persist(
-      state.profiles.filter((x) => x.id !== p.id),
-      p.id === state.active ? null : state.active,
-    );
-    panel.update("init");
   }
   const register = (id, fn) =>
     subscriptions.push(
@@ -509,7 +382,7 @@ async function activate(context) {
   panel = require("./panel").dashboard({
     conflicts,
     requests,
-    state: () => state,
+    state: () => conn.state,
     stats: metrics.get,
     effects,
     host:
@@ -562,9 +435,6 @@ async function activate(context) {
       )
         conflicts.settingsChanged();
       if (e.affectsConfiguration("tabloom.auto")) conflicts.refresh();
-    }),
-    secrets.onDidChange(async (e) => {
-      if (e.key === storage) await load(await readConnections());
     }),
   );
   if (v.extensions)
@@ -620,10 +490,10 @@ async function activate(context) {
   register("panel", panel.open);
   register("stats", panel.open);
   register("switch", async () => {
-    if (!state.profiles.length) return panel.open();
+    if (!conn.state.profiles.length) return panel.open();
     const x = await w.showQuickPick(
-      state.profiles.map((p) => ({
-        label: (p.id === state.active ? "$(check) " : "") + p.name,
+      conn.state.profiles.map((p) => ({
+        label: (p.id === conn.state.active ? "$(check) " : "") + p.name,
         description: p.model,
         detail:
           (isFim(p) ? "FIM" : names[p.protocol]) + " · " + new URL(p.url).host,
@@ -634,35 +504,35 @@ async function activate(context) {
     if (x) await select(x.id);
   });
   register("models", async () => {
-    const p = profile;
+    const p = conn.profile;
     if (!p) return panel.open();
     const ctrl = new AbortController();
     const ids = await requests.run(p.id, ctrl, () =>
       listModels(p, ctrl.signal, options().timeout),
     );
-    if (profile !== p) return;
+    if (conn.profile !== p) return;
     const id = await w.showQuickPick(ids, {
       title: "选择 " + p.name + " 的模型",
     });
-    if (id && profile === p) await save({ ...p, model: id }, true);
+    if (id && conn.profile === p) await save({ ...p, model: id }, true);
   });
   register("trigger", async () => {
-    if (!profile) return panel.open();
-    if (paused)
+    if (!conn.profile) return panel.open();
+    if (conn.paused)
       return w.showInformationMessage("Tabloom 已暂停，请在状态栏恢复补全");
     return commands.executeCommand("editor.action.inlineSuggest.trigger");
   });
   register("setup", async () => {
-    const next = await setup(profile);
+    const next = await setup(conn.profile);
     if (next) {
       const same =
-        profile?.url === next.url && profile.protocol === next.protocol;
+        conn.profile?.url === next.url && conn.profile.protocol === next.protocol;
       await save(
         {
-          ...(same ? profile : {}),
+          ...(same ? conn.profile : {}),
           ...next,
-          name: same ? profile.name : new URL(next.url).host,
-          id: same ? profile.id : randomUUID(),
+          name: same ? conn.profile.name : new URL(next.url).host,
+          id: same ? conn.profile.id : randomUUID(),
         },
         true,
       );
@@ -676,27 +546,21 @@ async function activate(context) {
         "删除",
       )
     ) {
-      metrics.clear();
-      await persist([], null);
-      panel.update("init");
+      await conn.clear();
     }
   });
   register("toggle", async () => {
-    if (!profile) return panel.open();
-    paused = !paused;
-    reset();
-    await globalState.update("paused", paused);
-    await conflicts.refresh();
-    await commands.executeCommand("editor.action.inlineSuggest.hide");
+    if (!conn.profile) return panel.open();
+    await conn.toggle();
   });
-  register("test", () => test(profile));
+  register("test", () => test(conn.profile));
   register("menu", async () => {
-    if (!profile) return panel.open();
+    if (!conn.profile) return panel.open();
     const item = await w.showQuickPick(
       [
         {
           label: "$(dashboard) 供应商、模型和延迟统计",
-          description: profile.name,
+          description: conn.profile.name,
           id: "panel",
         },
         { label: "$(arrow-swap) 切换供应商", id: "switch" },
@@ -704,12 +568,12 @@ async function activate(context) {
         { label: "$(pulse) 测试当前连接", id: "test" },
         { label: "$(lightbulb) 预测下一处编辑", id: "next" },
         {
-          label: paused ? "$(play) 恢复补全" : "$(debug-pause) 暂停补全",
+          label: conn.paused ? "$(play) 恢复补全" : "$(debug-pause) 暂停补全",
           id: "toggle",
         },
         { label: "$(settings-gear) 更多设置", id: "settings" },
       ],
-      { title: failure || profile.model },
+      { title: failure || conn.profile.model },
     );
     if (item?.id === "settings")
       return commands.executeCommand(
@@ -723,14 +587,14 @@ async function activate(context) {
     subscriptions,
     effects,
     allowed: (doc) =>
-      profile &&
-      !paused &&
+      conn.profile &&
+      !conn.paused &&
       ws.isTrusted &&
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
     run: async (ctx, ctrl, onFirst) => {
       const editOptions = { ...options(), timeout: 3, onFirst };
-      return run(nextEditProfile(profile), editOptions, ctx, ctrl);
+      return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);
     },
     auto: () => config().get("autoNext"),
     notify: (msg) => {
@@ -738,8 +602,6 @@ async function activate(context) {
       render();
     },
   });
-  const smart = require("./smart");
-
   function stopAhead() {
     if (!speculative) return;
     clearTimeout(speculative.timer);
@@ -778,8 +640,8 @@ async function activate(context) {
         (w.activeTextEditor.selection &&
           entry.doc.offsetAt(w.activeTextEditor.selection.active) !==
             entry.offset) ||
-        profile !== p ||
-        paused ||
+        conn.profile !== p ||
+        conn.paused ||
         !ws.isTrusted
       )
         return;
@@ -816,10 +678,11 @@ async function activate(context) {
         if (speculative?.doc === doc) stopAhead();
       }),
     );
+  const smart = require("./smart");
   function eligible(doc, auto = true) {
-    const reason = !profile
+    const reason = !conn.profile
       ? "尚未配置连接"
-      : paused
+      : conn.paused
         ? "已暂停"
         : !ws.isTrusted
           ? "工作区未受信任"
@@ -840,7 +703,7 @@ async function activate(context) {
     eligible,
     () => config().get("delay"),
   );
-  provider = streamingProvider(
+  const provider = streamingProvider(
     v,
     subscriptions,
     async (doc, pos, ctx, controller, emit, timing) => {
@@ -878,10 +741,10 @@ async function activate(context) {
         opt.prefetch = false;
         opt.crossFile = false;
       }
-      opt = tune(profile, opt, auto);
+      opt = tune(conn.profile, opt, auto);
       const fast = !!opt.fast;
       running?.abort();
-      const p = profile;
+      const p = conn.profile;
       running = controller;
       let stopWaiting;
 
@@ -889,7 +752,7 @@ async function activate(context) {
         controller.signal.aborted ||
         doc.version !== version ||
         doc.isClosed ||
-        p !== profile;
+        p !== conn.profile;
       try {
         const key = kind + recent.key(doc, fast, prefix, suffix);
         const hit = recent.get(key);
@@ -1105,7 +968,7 @@ async function activate(context) {
       provider,
     ),
   );
-  await load(await readConnections());
+  await conn.reload();
   triggers.schedule(w.activeTextEditor, true);
 }
 function deactivate() {
