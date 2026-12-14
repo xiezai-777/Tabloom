@@ -3,8 +3,13 @@ const { endpoint } = require("./api");
 const storage = "tabloom.connection.v1";
 const { restoreProfile } = require("./services");
 /** @typedef {{id:string, model:string, url:string, protocol:string, key?:string}} Connection */
-function connections(v, {secrets,globalState,subscriptions}, requests, {reset, refresh, removed,names}) {
-  const {window:w,commands}=v;
+function connections(
+  v,
+  { secrets, globalState, subscriptions },
+  requests,
+  { reset, refresh, removed, names },
+) {
+  const { window: w, commands } = v;
   const empty = () => ({ profiles: [], active: null });
   function decode(raw) {
     if (raw == null) return empty();
@@ -121,7 +126,7 @@ function connections(v, {secrets,globalState,subscriptions}, requests, {reset, r
       ))
     )
       return;
-    
+
     await persist(
       state.profiles.filter((x) => x.id !== p.id),
       p.id === state.active ? null : state.active,
@@ -135,7 +140,7 @@ function connections(v, {secrets,globalState,subscriptions}, requests, {reset, r
     const next = await readConnections();
     if (ticket === generation) await load(next);
   }
-  subscriptions.push(secrets.onDidChange(e => e.key === storage && reload()));
+  subscriptions.push(secrets.onDidChange((e) => e.key === storage && reload()));
   async function toggle() {
     paused = !paused;
     reset();
@@ -143,7 +148,25 @@ function connections(v, {secrets,globalState,subscriptions}, requests, {reset, r
     await refresh();
     await commands.executeCommand("editor.action.inlineSuggest.hide");
   }
-  return {get state(){return state},get profile(){return profile},get paused(){return paused},
-    save,select,remove,reload,toggle,clear:async()=>{await persist([],null);removed()}};
+  return {
+    get state() {
+      return state;
+    },
+    get profile() {
+      return profile;
+    },
+    get paused() {
+      return paused;
+    },
+    save,
+    select,
+    remove,
+    reload,
+    toggle,
+    clear: async () => {
+      await persist([], null);
+      removed();
+    },
+  };
 }
 module.exports = { connections };

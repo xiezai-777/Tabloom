@@ -112,4 +112,31 @@ function learn(state) {
     },
   };
 }
-module.exports = { learn, snippets };
+function feedbackStore({
+  commands,
+  subscriptions,
+  globalState,
+  config,
+  reset,
+}) {
+  const learning = learn(globalState);
+  const acceptance = new Map();
+  const forget = async () => {
+    acceptance.clear();
+    await learning.clear();
+    reset();
+  };
+  registerLearning();
+  function registerLearning() {
+    subscriptions.push(
+      commands.registerCommand("tabloom.accepted", (id) => {
+        const a = acceptance.get(id);
+        if (!a || !config().get("adaptive")) return;
+        acceptance.delete(id);
+        return learning.accepted(a.language, a.group);
+      }),
+    );
+  }
+  return { forget, learning, acceptance };
+}
+module.exports = { learn, snippets, feedbackStore };

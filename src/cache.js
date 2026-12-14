@@ -1,9 +1,9 @@
 "use strict";
-const {recentCompletions}=require("./inline");
+const { recentCompletions } = require("./inline");
 /** @typedef {{doc:object, version:number, prefix:string, suffix:string, texts:string[], time:number}} Candidate */
-function completionCache(v, subscriptions, conn, excluded, run){
-  const {window:w,workspace:ws}=v;
-  let speculative,cache;
+function completionCache(v, subscriptions, conn, excluded, run) {
+  const { window: w, workspace: ws } = v;
+  let speculative, cache;
   const recent = recentCompletions();
   function stopAhead() {
     if (!speculative) return;
@@ -82,9 +82,26 @@ function completionCache(v, subscriptions, conn, excluded, run){
       }),
     );
 
-  function clear(){stopAhead();recent.clear();cache=undefined}
-  subscriptions.push({dispose:clear});
-  return {recent,clear,prefetch,stopAhead,get speculative(){return speculative},
-    get cache(){return cache},set cache(value){cache=value}};
+  function clear() {
+    stopAhead();
+    recent.clear();
+    cache = undefined;
+  }
+  subscriptions.push({ dispose: clear });
+  return {
+    recent,
+    clear,
+    prefetch,
+    stopAhead,
+    get speculative() {
+      return speculative;
+    },
+    get cache() {
+      return cache;
+    },
+    set cache(value) {
+      cache = value;
+    },
+  };
 }
 module.exports = { completionCache };

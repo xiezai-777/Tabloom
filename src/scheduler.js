@@ -2,12 +2,27 @@
 const { streamingProvider } = require("./inline");
 const { isFim } = require("./modes");
 const { tune } = require("./latency");
-const {snippets}=require("./adapt");
-const {randomUUID}=require("node:crypto");
+const { snippets } = require("./adapt");
+const { randomUUID } = require("node:crypto");
 /** @typedef {{language:string,group:string,id?:string}} Feedback */
 /** @typedef {{language:string,prefix:string,suffix:string}} CompletionInput */
-function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,effects,learning,acceptance,ui,waiting,render}){
-  const {window:w,workspace:ws}=v;
+function scheduler(
+  v,
+  subscriptions,
+  {
+    conn,
+    memory,
+    options,
+    config,
+    excluded,
+    run,
+    effects,
+    learning,
+    acceptance,
+    ui,
+  },
+) {
+  const { window: w, workspace: ws } = v;
   let running;
   const smart = require("./smart");
   function eligible(doc, auto = true) {
@@ -101,7 +116,9 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
             time: Date.now(),
           };
         const cached = smart.reuse(
-          memory.cache?.fast === fast && memory.cache.kind === kind ? memory.cache : undefined,
+          memory.cache?.fast === fast && memory.cache.kind === kind
+            ? memory.cache
+            : undefined,
           doc,
           version,
           offset,
@@ -155,7 +172,10 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
             return [];
           }
         }
-        if (!texts || (!auto && texts.length < count && !memory.cache?.expanded)) {
+        if (
+          !texts ||
+          (!auto && texts.length < count && !memory.cache?.expanded)
+        ) {
           if (auto)
             await require("node:timers/promises").setTimeout(
               Math.max(0, opt.delay - (timing.elapsed || 0)),
@@ -181,7 +201,7 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
           } else {
             memory.stopAhead();
             ui.failure = "";
-            render();
+            ui.render();
             triggers.log((auto ? "自动" : "手动") + "请求 · " + doc.languageId);
             const input = { language: doc.languageId, prefix, suffix };
             if (!isFim(p)) {
@@ -213,7 +233,7 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
               feedback = { language: doc.languageId, group: choice.group };
               opt.maxLines = choice.maxLines;
             }
-            stopWaiting = waiting(controller.signal);
+            stopWaiting = ui.waiting(controller.signal);
             texts = await smart.generate(
               count,
               texts || [],
@@ -267,7 +287,12 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
           acceptance.set(feedback.id, feedback);
           void learning.shown(feedback.language, feedback.group);
         }
-        memory.recent.put(key, { doc, texts, feedback, expanded: memory.cache?.expanded });
+        memory.recent.put(key, {
+          doc,
+          texts,
+          feedback,
+          expanded: memory.cache?.expanded,
+        });
         return texts.map((text) => {
           const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
           if (feedback)
@@ -286,7 +311,7 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
         if (running === controller) {
           stopWaiting?.();
           running = undefined;
-          render();
+          ui.render();
         }
       }
     },
@@ -294,10 +319,14 @@ function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,ef
     effects,
   );
 
-  function clear(){
-    triggers.clear();provider.cancel();running?.abort();running=undefined;memory.clear();
+  function clear() {
+    triggers.clear();
+    provider.cancel();
+    running?.abort();
+    running = undefined;
+    memory.clear();
   }
-  subscriptions.push({dispose:clear});
-  return {provider,triggers,clear};
+  subscriptions.push({ dispose: clear });
+  return { provider, triggers, clear };
 }
 module.exports = { scheduler };
