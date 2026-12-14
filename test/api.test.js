@@ -349,3 +349,74 @@ test("timeout is reported", async (t) => {
     /超时/,
   );
 });
+
+const python = {
+  language: "python",
+  prefix: "def quicksort(arr):",
+  suffix: "",
+};
+test("Python function bodies start on a fresh line exactly once", () => {
+  const body = "    if not arr:\n        return []";
+  for (const raw of [
+    body,
+    "\n" + body,
+    python.prefix + "\r\n" + body,
+    "```python\n" + body + "\n```",
+  ])
+    assert.equal(clean(raw, python, 2), "\n" + body);
+  assert.equal(clean("if not arr:\n    return []", python, 2), "\n" + body);
+  assert.equal(clean("return []", python, 1), "\n    return []");
+});
+test("Python nested methods preserve relative indentation and project style", () => {
+  const method = {
+    ...python,
+    prefix: "class A:\n    async def f(self) -> int:",
+  };
+  assert.equal(
+    clean("    if x:\n        return x", method, 2),
+    "\n        if x:\n            return x",
+  );
+  assert.equal(clean("        return x", method, 1), "\n        return x");
+  assert.equal(
+    clean("return x", { ...python, style: { indent: "2 spaces" } }, 1),
+    "\n  return x",
+  );
+  assert.equal(
+    clean("return x", { ...python, style: { indent: "tabs" } }, 1),
+    "\n\treturn x",
+  );
+});
+test("Python inline continuations and existing cursor indentation stay intact", () => {
+  for (const [prefix, raw, expected] of [
+    ["return f", "ibonacci(n)", "ibonacci(n)"],
+    ["x = lambda n:", " n + 1", " n + 1"],
+    ["def f():\n    ", "    pass", "pass"],
+  ])
+    assert.equal(clean(raw, { ...python, prefix }, 1), expected);
+  assert.equal(clean(" x", { ...python, suffix: " pass" }, 1), " x");
+  assert.equal(clean(" x", { ...python, language: "javascript" }, 1), " x");
+});
+test("Python streaming line budget excludes the leading line break", async (t) => {
+  const url = await server(t, (req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    for (const delta of ["\n", "    return []\n", "    pass\n"])
+      res.write(
+        "data: " +
+          JSON.stringify({ type: "response.output_text.delta", delta }) +
+          "\n\n",
+      );
+  });
+  assert.equal(
+    await complete(
+      { url, protocol: "responses", model: "demo" },
+      { ...options, maxLines: 1 },
+      python,
+      new AbortController(),
+    ),
+    "\n    return []",
+  );
+});
+test("Python bodies with only the first line trimmed keep subsequent indentation", () => {
+  const body = "pivot = arr[0]\n    if pivot:\n        return arr";
+  assert.equal(clean(body, python, 3), "\n    " + body);
+});

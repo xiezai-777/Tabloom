@@ -15,6 +15,7 @@ const data = () => ({
   name: $("name").value,
   base: $("base").value,
   auth: $("auth").value,
+  key: $("key").value,
   protocol: $("protocol").value,
   model: $("model").value,
   fast: $("fast").checked,

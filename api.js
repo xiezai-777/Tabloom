@@ -162,6 +162,47 @@ async function* events(body, ndjson = false) {
   if (data.length) yield data.join("\n");
 }
 
+// Only start a suite when the cursor is at the end of a Python header.
+function pythonHeader(ctx) {
+  if (ctx.language !== "python" || /\S/.test(ctx.suffix.split(/\r?\n/, 1)[0]))
+    return;
+  const line = ctx.prefix.split(/\r?\n/).pop();
+  if (
+    /^[ \t]*(?:async\s+)?(?:def|class|if|elif|else|for|while|with|try|except|finally|match|case)\b.*:\s*$/.test(
+      line,
+    )
+  )
+    return line;
+}
+
+function pythonBody(text, header, style) {
+  const base = header.match(/^[ \t]*/)[0];
+  const unit =
+    style?.indent === "tabs" || base.includes("\t")
+      ? "\t"
+      : " ".repeat(Number(style?.indent?.match(/^([1-8]) spaces?$/)?.[1]) || 4);
+  const lines = text.replace(/^(?:[ \t]*\n)+/, "").split("\n");
+  const first = lines[0].match(/^[ \t]*/)[0];
+  const target =
+    first.startsWith(base) && first.length > base.length ? first : base + unit;
+  // Some providers trim only the first line. Preserve aligned later lines.
+  const next = lines.slice(1).find((line) => line.trim());
+  const aligned = next?.startsWith(
+    target + (lines[0].trimEnd().endsWith(":") ? unit : ""),
+  );
+  return (
+    "\n" +
+    lines
+      .map((line, i) => {
+        if (!line.trim()) return "";
+        if (i && aligned) return line;
+        if (line.startsWith(first)) return target + line.slice(first.length);
+        return line;
+      })
+      .join("\n")
+  );
+}
+
 function clean(raw, ctx, limit) {
   let s = raw
     .replace(/\r\n?/g, "\n")
@@ -174,7 +215,13 @@ function clean(raw, ctx, limit) {
   const tail = ctx.suffix.replace(/\r\n?/g, "\n");
   if (tail.trim().length >= 3 && s.includes(tail))
     s = s.slice(0, s.indexOf(tail));
-  s = s.split("\n").slice(0, limit).join("\n").trimEnd();
+  const header = pythonHeader(ctx);
+  if (header) s = pythonBody(s, header, ctx.style);
+  s = s
+    .split("\n")
+    .slice(0, header ? limit + 1 : limit)
+    .join("\n")
+    .trimEnd();
   for (let n = Math.min(s.length, tail.length); n > 0; n--) {
     const part = tail.slice(0, n);
     if (s.endsWith(part) && (n >= 3 || /^[)\]};,>'"]+$/.test(part))) {
@@ -261,6 +308,7 @@ async function complete(
       (p.protocol === "ollama" &&
         opt.stream &&
         !/event-stream|application\/json/i.test(mime));
+    const header = pythonHeader(ctx);
     if (ndjson || /event-stream/i.test(mime)) {
       for await (const event of events(res.body, ndjson)) {
         if (!event.trim()) continue;
@@ -278,10 +326,15 @@ async function complete(
         if (!text && chunk) mark();
         text += chunk;
         if (ndjson && obj.done) break;
-        const count = (text.match(/\n/g) || []).length;
+        let content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
+        if (header) {
+          if (content.startsWith(header))
+            content = content.slice(header.length);
+          content = content.trimStart();
+        }
+        const count = (content.match(/\n/g) || []).length;
         if (
-          (ctx.task !== "next-edit" &&
-            count >= opt.maxLines + (/^\s*\x60{3}/.test(text) ? 1 : 0)) ||
+          (ctx.task !== "next-edit" && count >= opt.maxLines) ||
           text.length > 32000
         )
           break;
