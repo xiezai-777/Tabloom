@@ -72,6 +72,10 @@ function dashboard(api) {
               update();
             }
             return;
+          case "clearHistory":
+            await api.clearHistory();
+            update();
+            return send("notice", { text: tr("已清空本地历史") });
           case "forget":
             await api.forget();
             return send("notice", { text: tr("已重置") });

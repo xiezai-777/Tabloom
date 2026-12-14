@@ -352,15 +352,34 @@ function streamingProvider(
         if (!compatible.length) triggers?.log(tr("跳过：与当前选中候选不匹配"));
         return compatible;
       };
+      const deliver = (job, items) => {
+        if (
+          token.isCancellationRequested ||
+          job.controller.signal.aborted ||
+          doc.isClosed ||
+          doc.version !== job.version
+        )
+          return [];
+        const result = visible(items);
+        if (result.length)
+          job.tracker?.ready(
+            job.started == null ? undefined : Date.now() - job.started,
+          );
+        // The replacement item includes already typed text. Only its suffix
+        // can be inserted at the cursor during the hide/trigger gap.
+        job.presented =
+          selected && result.length
+            ? items.find((i) => i.command === result[0].command)
+            : result[0];
+        return result;
+      };
       if (
         current?.items &&
         current.doc === doc &&
         current.offset === offset &&
         valid(current)
       ) {
-        const items = visible(current.items);
-        current.presented = selected ? undefined : items[0];
-        return items;
+        return deliver(current, current.items);
       }
       cancel();
       completed = undefined;
@@ -371,6 +390,10 @@ function streamingProvider(
       });
       const job = (current = {
         tracker: track?.(),
+        started:
+          auto && !timing.opened && timing.elapsed != null
+            ? started
+            : undefined,
         id: ++serial,
         auto,
         doc,
@@ -445,20 +468,7 @@ function streamingProvider(
         tracker: job.tracker,
       }).then(finish, () => finish([]));
       const result = await first;
-      const visibleItems =
-        token.isCancellationRequested ||
-        controller.signal.aborted ||
-        doc.version !== job.version
-          ? []
-          : visible(job.items || result);
-      if (visibleItems.length)
-        job.tracker?.ready(
-          auto && !timing.opened && timing.elapsed != null
-            ? Date.now() - started
-            : undefined,
-        );
-      job.presented = selected ? undefined : visibleItems[0];
-      return visibleItems;
+      return deliver(job, job.items || result);
     },
   };
 }

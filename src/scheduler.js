@@ -93,6 +93,16 @@ function scheduler(
       }
       opt = tune(conn.profile, opt, auto);
       const fast = !!opt.fast;
+      timing.tracker?.route?.(
+        fast,
+        opt.commentMode
+          ? "code"
+          : opt.commentText
+            ? "comment"
+            : auto
+              ? "auto"
+              : "manual",
+      );
       running?.abort();
       const p = conn.profile;
       running = controller;

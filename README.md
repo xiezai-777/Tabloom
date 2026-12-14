@@ -19,7 +19,7 @@ Tabloom 是一款 VS Code 行内代码补全扩展。使用自己的 API 或本�
 ### 快速开始
 
 1. 在扩展页搜索 `xieshzai233.tabloom` 并安装，或从 Releases 下载 VSIX 安装。
-2. 按 `F1`，运行 **Tabloom: 供应商与模型**。选择预设，或填写协议和地址。
+2. 按 `F1`，运行 **Tabloom: 供应商与模型**。选择**极速补全**（单行 FIM）、**智能补全**（多行 Chat）或**本地补全**（Ollama）。核对参数后点击**使用此配置**，也可手动配置。
 3. 输入 Key，刷新模型列表或手填模型 ID。本机 Ollama 默认使用 `http://127.0.0.1:11434`，无需 Key。
 4. 点击**保存并启用**。首次使用新地址时，在面板内核对请求地址。打开代码文件，停下输入后按 `Tab` 接受建议。
 
@@ -47,6 +47,10 @@ DeepSeek 官方 FIM 可从 `deepseek-flash` 开始，本地可在 Ollama 选择�
 
 面板按连接在本地统计本次会话。就绪耗时从输入到交给编辑器，含等待时间，未计屏幕绘制。采纳率以交给编辑器的建议批次为分母。按需请求不含预取、测速和下一处编辑，不能用于结算。
 
+注释生成默认严格限制为 16 行，长函数可能截断。可以提高 `tabloom.commentLines` 或开启 `tabloom.finishBlock`，允许额外读取最多 4 行来保留模型给出的闭合行或 Python 缩进块。不会补造括号，也不会突破 Token 和超时限制。
+
+会话 P50/P95 只取最近 100 个有效样本，采纳计数覆盖整个会话。可在补全偏好中开启 `tabloom.usageHistory`（默认关闭）。按本机日期、连接、实际模型和场景保留最近七天的计数、字符数与 10 ms 耗时分布。连接与模型标识仅存摘要，不保存源码、路径、地址、提示词或密钥。跨天合并分布并按总次数计算采纳率。删除连接时删除对应历史，关闭并保存或点击「立即清空历史」可清除全部历史。
+
 ## English
 
 Tabloom provides inline code completion and next-edit suggestions in VS Code using your own API endpoint or a local Ollama model.
@@ -54,7 +58,7 @@ Tabloom provides inline code completion and next-edit suggestions in VS Code usi
 ### Quick start
 
 1. Search for `xieshzai233.tabloom` in Extensions or install the VSIX from Releases.
-2. Press `F1` and search for **Tabloom: Dashboard**. Pick a preset or enter the protocol and base URL.
+2. Press `F1` and search for **Tabloom: Dashboard**. Choose **Fast** (one-line FIM), **Multi-line** (Chat) or **Local** (Ollama), review the settings and click **Apply setup**. Manual setup remains available.
 3. Enter your API key, then refresh the model list or type a model ID. Local Ollama defaults to `http://127.0.0.1:11434` and needs no key.
 4. Click **Save and enable**. Review new endpoints in the panel. Pause while typing, then press `Tab` to accept a suggestion.
 
@@ -81,6 +85,28 @@ If FIM returns HTTP 400 or 404, check that both the model and the endpoint suppo
 Try `deepseek-flash` for official DeepSeek FIM or an installed coding model for local Ollama. Native FIM requests one candidate. Comment-to-code and next edits use `tabloom.commentTokens` (default 512).
 
 Session counters stay local to each connection. Time to ready includes debounce and ends at handoff to the editor, before rendering. Acceptance uses suggestion batches returned to the editor. On-demand counts exclude prefetch, benchmarks and next edits. They do not measure billing.
+
+Comment-to-code has a strict 16-line default. Raise `tabloom.commentLines` or enable `tabloom.finishBlock` to read up to four extra lines for closing braces or a Python body. Token limits and timeouts still apply. Tabloom never invents closing delimiters.
+
+Session percentiles use the latest 100 valid samples. Acceptance counts cover the full session. Optional `tabloom.usageHistory` keeps seven local calendar days of counts, characters and 10 ms latency buckets by hashed connection, hashed model and task. Percentiles pool all buckets and acceptance uses total counts. No source, paths, addresses, prompts or keys are stored in history. Removing a connection clears its history. Disable and save or click **Clear history now** to erase all history.
+
+## 就绪耗时实测 / Time to ready
+
+2026-12-15（UTC+8）· Linux x64 · Node.js 24.24.0 · 云端测试环境经代理访问 DeepSeek 官方 API。使用固定 JavaScript 样本、120 ms 延迟、流式输出，绕过扩展缓存。计时截止首批有效候选交给模拟编辑器，不含绘制。每组仅 3 次，P95 是该组最大值。
+
+Fixed JavaScript inputs via a cloud proxy, 120 ms debounce, streaming, no extension cache. Times end at the first usable handoff to a simulated editor. With three warm samples per row, P95 is the maximum.
+
+| 模型 / Model | 场景 / Task | Token 上限 | n | P50 / P95 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| deepseek-flash · FIM | 单行 / Single line | 96 | 3 | 499 / 643 |
+| deepseek-v4-pro · FIM | 单行 / Single line | 96 | 3 | 6779 / 6955 |
+| deepseek-flash · FIM | 函数中间 / Infill | 96 | 3 | 591 / 5840 |
+| deepseek-v4-pro · FIM | 函数中间 / Infill | 96 | 3 | 1078 / 5926 |
+| deepseek-v4-pro · Chat | 注释生成 / Comment to code | 512 | 3 | 1405 / 6298 |
+
+两模型首次单行请求（另计）按 Pro、Flash 顺序分别耗时 9999、473 ms。两次模拟继续输入均在发出请求 60 ms 后取消，未返回候选。未测试缓存命中、Codestral 或本地 Qwen。没有真实用户采纳记录或账单，每千次成本和采纳率未知。
+
+First single-line requests, excluded above, took 9999 ms for Pro and 473 ms for Flash in that order. Both cancellation trials stopped after 60 ms without a suggestion. Cache hits, Codestral and local Qwen were untested. User acceptance and cost are unknown. To repeat the 19 potentially billable requests, set `DEEPSEEK_API_KEY` locally and run `node test/bench-deepseek.cjs` from the source checkout.
 
 ## 功能演示 / Demos
 

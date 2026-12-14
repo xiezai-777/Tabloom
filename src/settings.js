@@ -28,6 +28,8 @@ function settings(v, ws) {
         "prefetch",
         "candidates",
         "commentLines",
+        "finishBlock",
+        "usageHistory",
         "commentTokens",
         "systemPrompt",
       ].map((k) => [k, c.get(k)]),

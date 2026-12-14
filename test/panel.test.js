@@ -128,3 +128,43 @@ test("inline confirmation is text-only, cancellable and bound to the current for
   assert.equal(messages.at(-1).token, "one");
   assert.equal(field("addressCheck").hidden, true);
 });
+
+test("setup preview changes no connection and cannot overwrite a custom draft", () => {
+  const { field, messages, context } = panel();
+  field("key").value = "private";
+  runInNewContext("dirty = true", context);
+  for (const name of ["quickFast", "quickSmart", "quickLocal"]) {
+    field(name).onclick();
+    assert.equal(field("base").value, "https://example.com/v1");
+    field("applyGoal").onclick();
+    assert.equal(field("model").value, "demo");
+    assert.equal(field("key").value, "private");
+    assert.equal(field("base").value, "https://example.com/v1");
+  }
+  field("switchChat").onclick();
+  assert.equal(field("base").value, "https://example.com/v1");
+  assert(!messages.some((m) => m.type === "save" || m.type === "models"));
+});
+test("local setup discovers only loopback models; smart and fast do not auto-send", () => {
+  for (const goal of ["quickFast", "quickSmart", "quickLocal"]) {
+    const { field, messages, context } = panel();
+    field("model").value = field("base").value = "";
+    context.Event = class {};
+    field("protocol").dispatchEvent = () => {};
+    field("mode").dispatchEvent = () => {};
+    field(goal).onclick();
+    field("applyGoal").onclick();
+    const requests = messages.filter((m) => m.type === "models");
+    if (goal === "quickLocal") {
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].data.base, "http://127.0.0.1:11434");
+      assert.equal(requests[0].data.key, "");
+      assert.equal(requests[0].data.protocol, "ollama");
+    } else {
+      assert.equal(requests.length, 0);
+      assert.equal(field("fast").checked, goal === "quickFast");
+      assert.equal(field("mode").value, goal === "quickFast" ? "fim" : "chat");
+      assert.equal(field("model").value, "deepseek-flash");
+    }
+  }
+});

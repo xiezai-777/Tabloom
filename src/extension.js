@@ -15,25 +15,29 @@ async function activate(context) {
 
   const { measurements, nextEditProfile } = require("./services");
   const metrics = measurements();
-  const usage = require("./usage").usage();
+  let panel, resetNext;
+  const history = require("./history").history(globalState);
+  const usage = require("./usage").usage(history, () => panel?.update());
+  subscriptions.push(history);
 
   const requests = require("./requests").connectionRequests();
   const conn = require("./connections").connections(v, context, requests, {
     reset,
     names,
     refresh: () => conflicts.refresh(),
-    removed: () => {
+    removed: (id) => {
+      void history.clear(id);
       metrics.clear();
       usage.clear();
       panel.update("init");
     },
   });
   const { save, select, remove } = conn;
-  let panel, resetNext;
   const { prefs, options, config, excluded } = require("./settings").settings(
     v,
     ws,
   );
+  history.configure(config().get("usageHistory"));
   const memory = require("./cache").completionCache(
     v,
     subscriptions,
@@ -97,7 +101,12 @@ async function activate(context) {
     conflicts,
     requests,
     state: () => conn.state,
-    stats: (p) => ({ ...metrics.get(p), usage: usage.snapshot(p) }),
+    stats: (p) => ({
+      ...metrics.get(p),
+      usage: usage.snapshot(p),
+      history: history.summary(p),
+    }),
+    clearHistory: () => history.clear(),
     effects,
     host:
       context.extension?.extensionKind === v.ExtensionKind?.Workspace &&
@@ -121,6 +130,8 @@ async function activate(context) {
       },
     },
     ws.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("tabloom.usageHistory"))
+        history.configure(config().get("usageHistory"));
       const visual = e.affectsConfiguration("tabloom.visualEffects");
       if (visual || e.affectsConfiguration("workbench.reduceMotion")) {
         effects.configure();

@@ -42,7 +42,9 @@
   "tabloom.diagnostics.description": "附加附近最多三条错误或警告摘要，可能包含代码和路径。",
   "tabloom.prefetch.description": "空闲时额外请求首选建议之后的代码，可能计费。",
   "tabloom.candidates.description": "手动 Chat 补全候选数。原生 FIM 仅请求一次。",
-  "tabloom.commentLines.description": "注释生成代码时的最大行数。",
+  "tabloom.commentLines.description": "注释生成的行数硬上限，可能截断长函数。可提高上限或启用额外收尾。",
   "tabloom.systemPrompt.description": "补全系统提示词，留空使用默认值。",
-  "tabloom.commentTokens.description": "注释生成代码和下一处编辑的输出 Token 上限。"
+  "tabloom.commentTokens.description": "注释生成代码和下一处编辑的输出 Token 上限。",
+  "tabloom.finishBlock.description": "注释生成时允许额外读取最多 4 行，保留已有闭合行或 Python 缩进块。不会自动补括号。",
+  "tabloom.usageHistory.description": "在本机保留最近七天匿名汇总统计。关闭后清除历史。"
 }

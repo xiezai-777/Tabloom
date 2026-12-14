@@ -211,4 +211,48 @@ function plausible(text, ctx) {
   return true;
 }
 
-module.exports = { stripEcho, stripSuffix, plausible, commentOnly };
+// Extend only the block that is still open at the configured limit. Never
+// manufacture a delimiter or take a following declaration from the model.
+const EXTRA_LINES = 4;
+function blockLines(lines, limit, language) {
+  if (lines.length <= limit) return limit;
+  const bounded = lines.slice(0, limit + EXTRA_LINES);
+  if (python.test(language)) {
+    const header = bounded
+      .slice(0, limit)
+      .find((l) => /^\s*(?:async\s+)?(?:def|class)\s/.test(l));
+    if (!header) return limit;
+    const indent = header.search(/\S/);
+    const end = bounded.findIndex(
+      (l, i) => i >= limit && l.trim() && l.search(/\S/) <= indent,
+    );
+    return end < 0 ? bounded.length : end;
+  }
+  if (
+    !/^(javascript|typescript|js|ts|javascriptreact|typescriptreact|java|c|cpp|csharp|go|rust|php|kotlin|swift)$/.test(
+      language,
+    )
+  )
+    return limit;
+  const source = bounded.join("\n");
+  const boundary = bounded.slice(0, limit).join("\n").length;
+  const { pairs, mismatch } = scan(source, language);
+  if (mismatch) return limit;
+  let last = -1;
+  for (const [start, end] of pairs) {
+    if (source[start] === "{" && start < boundary && end >= boundary)
+      last = Math.max(last, end);
+  }
+  if (last < 0 || !/^\s*;?\s*$/.test(source.slice(last + 1).split("\n", 1)[0]))
+    return limit;
+  return source.slice(0, last + 1).split("\n").length;
+}
+
+module.exports = {
+  stripEcho,
+  stripSuffix,
+  plausible,
+  commentOnly,
+  blockLines,
+  EXTRA_LINES,
+};

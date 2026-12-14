@@ -134,7 +134,7 @@ function connections(
       state.profiles.filter((x) => x.id !== p.id),
       p.id === state.active ? null : state.active,
     );
-    removed();
+    removed(p.id);
   }
 
   let generation = 0;

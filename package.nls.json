@@ -42,7 +42,9 @@
   "tabloom.diagnostics.description": "Include up to three nearby warnings or errors. May include paths and code.",
   "tabloom.prefetch.description": "After 450 ms idle, make at most one extra call for the next suggestion.",
   "tabloom.candidates.description": "Manual Chat candidates. Native FIM makes one request.",
-  "tabloom.commentLines.description": "Maximum lines generated from a comment.",
+  "tabloom.commentLines.description": "Hard line limit for comment-to-code. Long functions may be cut off. Raise the limit or enable block completion.",
   "tabloom.systemPrompt.description": "System prompt for regular Chat completions. Leave blank for the default.",
-  "tabloom.commentTokens.description": "Output token limit for comment-to-code and next edits."
+  "tabloom.commentTokens.description": "Output token limit for comment-to-code and next edits.",
+  "tabloom.finishBlock.description": "Allow up to four extra lines to finish a generated brace or Python block. Never invent delimiters.",
+  "tabloom.usageHistory.description": "Keep seven days of local aggregate statistics. Turning this off clears history."
 }

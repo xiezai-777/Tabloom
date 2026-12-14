@@ -36,6 +36,11 @@
 <section class="editor">
 <div class="row heading"><h2 id="title">{{新建连接}}</h2><span id="current"></span><button id="remove" class="danger" aria-label="{{删除连接}}" title="{{删除连接}}"><i data-i="trash"></i></button></div>
 <p id="host" hidden></p>
+<section id="goals" hidden>
+<div class="buttons"><button id="quickFast">{{极速补全}}</button><button id="quickSmart">{{智能补全}}</button><button id="quickLocal">{{本地补全}}</button><button id="manual">{{手动配置}}</button></div>
+<p class="caption" id="plan" role="status">{{选择场景预览连接参数，或手动填写。}}</p>
+<div class="buttons"><button id="applyGoal" hidden>{{使用此配置}}</button><button id="switchChat" hidden>{{改用 Chat}}</button></div>
+</section>
 <form id="connection" autocomplete="off">
 <label>{{名称}}<input id="name" placeholder="{{日常开发}}" maxlength="60"></label>
 <label>{{协议}}<span class="select"><select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat" selected>{{OpenAI 兼容}}</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select><i data-i="down"></i></span></label>
@@ -48,12 +53,12 @@
 <div class="picker field"><input id="model" required spellcheck="false" placeholder="{{搜索或输入模型 ID}}" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false"><i data-i="down"></i><div id="results" role="listbox" hidden></div></div>
 <p id="hint" role="status"></p>
 </div>
+<details class="advanced"><summary><i data-i="right"></i>{{高级选项}}</summary>
 <div class="fastSetup">
 <label class="option"><span>{{低延迟补全}}<small>{{自动补全只生成一行，手动和注释补全用主模型}}</small></span><input id="fast" type="checkbox" role="switch"></label>
 <label id="fastField" hidden>{{快速模型}}<input id="fastModel" maxlength="512" list="modelChoices" placeholder="{{同一连接下的模型 ID，留空使用主模型}}" spellcheck="false"></label>
 <datalist id="modelChoices"></datalist>
 </div>
-<details class="advanced"><summary><i data-i="right"></i>{{高级选项}}</summary>
 <label class="check"><input id="exact" type="checkbox">{{使用完整地址}}</label>
 <label>{{模型列表路径}}<input id="modelsPath" placeholder="{{默认自动识别}}"></label>
 <label id="compatBox" title="{{Responses 省略 store，Chat 使用 max_tokens}}" class="check"><input id="compat" type="checkbox">{{兼容模式}}</label>
@@ -73,7 +78,8 @@
 <canvas width="600" height="152" id="chart" aria-label="{{最近非空响应耗时趋势}}"></canvas>
 <p id="empty">{{暂无趋势}}</p>
 <div id="stats"></div></div>
-<p id="usage" class="caption"></p><p id="lastFailure" class="error" hidden></p>
+<p id="usage" class="caption"></p>
+<div id="history" hidden><h2>{{最近七天 · 本机}}</h2><div class="caption" id="breakdown"></div></div><p id="lastFailure" class="error" hidden></p>
 <div class="row speedRow"><button type="button" id="speed">{{模型测速}}</button><small id="speedTarget"></small></div>
 <div id="speedReport" role="status"></div>
 </section>
@@ -98,6 +104,8 @@
 <label class="option" title="{{根据本机接受率调整建议长度，只保存计数。}}"><span>{{自适应学习}}</span><input type="checkbox" role="switch" id="adaptive"></label>
 <label class="option" title="{{停顿 1.6 秒后额外调用模型，可能计费。确认后才会修改代码。}}"><span>{{预测下一处编辑}} <em>{{额外调用}}</em></span><input type="checkbox" role="switch" id="autoNext"></label>
 </section>
+<label class="option"><span>{{本机七天统计}}<small>{{仅保存匿名汇总。关闭并保存后清空。}}</small></span><input id="usageHistory" type="checkbox" role="switch"></label>
+<button type="button" id="clearHistory">{{立即清空历史}}</button>
 <section class="conflicts">
 <h2>{{补全冲突管理}}</h2>
 <label class="option"><span>{{联动 Copilot}} <em id="copilotStatus"></em><small>{{Tabloom 自动补全时关闭 Copilot 行内与下一处编辑建议，暂停后恢复。作用于用户设置，保留聊天。}}</small></span>
@@ -123,6 +131,7 @@
 <h2>{{生成策略}}</h2>
 <div class="pair"><label>{{手动候选数}}<span class="select"><select id="candidates"><option value="1">{{1 条}}</option><option value="2">{{2 条}}</option><option value="3">{{3 条}}</option></select><i data-i="down"></i></span></label>
 <label>{{注释生成行数}}<input id="commentLines" type="number" min="1" max="80" required></label><label>{{注释与编辑 Token 上限}}<input type="number" min="16" max="8192" id="commentTokens" required></label></div>
+<label class="option"><span>{{保留代码块结尾}}<small>{{默认严格限行，可能截断长函数。开启后最多多读 4 行，不补造括号。}}</small></span><input type="checkbox" role="switch" id="finishBlock"></label>
 <p id="extra" hidden class="caption">{{Chat 每增加一条候选，额外请求一次。FIM 仅请求一次。}}</p>
 <div class="row promptTitle"><label for="systemPrompt" title="{{用于常规补全，原生 FIM 和下一处编辑除外}}">{{系统提示词}}</label><button type="button" id="restore" class="link">{{恢复默认}}</button></div>
 <textarea rows="6" id="systemPrompt" maxlength="4000" spellcheck="false" placeholder="{{留空使用默认值}}"></textarea>

@@ -21,7 +21,10 @@ function systemPrompt(opt) {
         ? "Prefer an alternative implementation handling edge cases defensively."
         : "",
     "Output ONLY the code to insert between prefix and suffix, up to " +
-      opt.maxLines +
+      (opt.maxLines +
+        (opt.commentMode && opt.finishBlock
+          ? require("./quality").EXTRA_LINES
+          : 0)) +
       " lines. Preserve whitespace at the cursor. Never repeat surrounding code, use Markdown fences or explanations. Return empty text if uncertain.",
   ]
     .filter(Boolean)

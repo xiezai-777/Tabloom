@@ -1,3 +1,17 @@
+# Tabloom 1.5.0
+
+- 修复 IntelliSense 过滤首个流式片段后，后续建议就绪和采纳漏计的问题。
+- 注释生成默认严格限行。可选择额外读取最多 4 行，保留模型返回的代码块结尾。
+- 新增极速、智能、本地三种配置入口和默认关闭的七天匿名本机统计。
+- README 增加 DeepSeek 固定样本实测与复现方法。
+
+## English
+
+- Count the first compatible streamed suggestion and its acceptance after IntelliSense filters earlier chunks.
+- Keep strict line limits by default, with up to four optional extra lines for block endings.
+- Add three setup paths and opt-in seven-day local usage summaries.
+- Document reproducible DeepSeek measurements.
+
 # Tabloom 1.4.5
 
 - 流式补全的中间刷新间隔至少 50 ms，结束时立即显示最终结果，减少高速输出时的闪烁。

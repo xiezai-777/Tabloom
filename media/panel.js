@@ -223,6 +223,7 @@ function render() {
   $("savedHeading").hidden = !profiles.length;
   $("profiles").hidden = !profiles.length;
   $("starters").hidden = !!item;
+  $("goals").hidden = !!item;
   for (const p of profiles) {
     const btn = el("button", "");
     btn.className = "entry" + (p.id === id ? " active" : "");
@@ -264,6 +265,37 @@ function render() {
     u.chars+tr(" 个字符"),
     tr("每次采纳的按需请求 ")+(u.accepted?(u.calls/u.accepted).toFixed(2):"—"),
   ].join("  ·  "):"";
+  const scenes = {
+    auto: tr("自动补全"),
+    manual: tr("手动补全"),
+    comment: tr("注释续写"),
+    code: tr("注释生成代码"),
+  };
+  $("history").hidden = !s?.history?.length;
+  $("breakdown").replaceChildren(
+    ...(s?.history || []).map((r) =>
+      el(
+        "p",
+        [
+          r.model,
+          scenes[r.scene],
+          tr("采纳 ") +
+            r.accepted +
+            "/" +
+            r.ready +
+            (r.ready
+              ? " (" + Math.round((100 * r.accepted) / r.ready) + "%)"
+              : ""),
+          r.chars + tr(" 个字符"),
+          tr("按需请求 ") + r.calls,
+          "P50 / P95 " +
+            (r.samples
+              ? r.p50 + " / " + r.p95 + " ms (n=" + r.samples + ")"
+              : "—"),
+        ].join(" · "),
+      ),
+    ),
+  );
   const problem = s?.failure;
   $("lastFailure").hidden = !problem;
   $("lastFailure").textContent = problem
@@ -373,6 +405,9 @@ function edit(p) {
   $("mode").value = !p || p.mode === "fim" || p.fim ? "fim" : "chat";
   $("fim").value = p?.fim === "prefix" ? "prefix" : "standard";
   preset = undefined;
+  $("connection").classList.toggle("simple", !p);
+  $("applyGoal").hidden = $("switchChat").hidden = true;
+  $("plan").textContent = tr("选择场景预览连接参数，或手动填写。");
   $("title").textContent = p ? tr("编辑连接") : tr("新建连接");
   $("key").placeholder = p?.hasKey ? tr("留空沿用") : tr("输入 Key");
   hint(p?.hasQuery ? tr("地址含参数，请用快速配置") : "");
@@ -489,6 +524,7 @@ $("model").onkeydown = (e) => {
 };
 $("connection").oninput = (ev) => {
   if (confirmation) cancel();
+  if (["base","protocol","mode","auth","exact"].includes(ev.target.id)) $("switchChat").hidden=true;
   $("test").classList.toggle("passed", false);
   dirty = true;
   clearSpeed();
@@ -550,6 +586,68 @@ $("protocol").onchange = () => {
 };
 // Presets never transfer credentials to another endpoint.
 let preset;
+const localHelp = () => tr("请启动 Ollama，检查 11434 端口，并用 ollama list 确认已安装模型。不会切换到远程。");
+function previewGoal(kind) {
+  const local = kind === "local",
+    fast = kind === "fast";
+  const note = local
+    ? tr(
+        "本机 Ollama · http://127.0.0.1:11434 · 无密钥。应用后查询本机模型，保存后可测试连接。",
+      )
+    : fast
+      ? tr(
+          "DeepSeek · /beta · deepseek-flash · FIM，自动单行。不支持 FIM 时可改用 Chat。",
+        )
+      : tr(
+          "DeepSeek · /v1 · deepseek-flash · Chat，主模型处理多行和注释。跨文件需主动开启，最多发送两个同语言文件片段，共 1600 字符。",
+        );
+  $("plan").textContent = note;
+  $("applyGoal").hidden = false;
+  $("applyGoal").onclick = () => {
+    const before = JSON.stringify(data());
+    if (id || (dirty && before !== preset)) {
+      $("plan").textContent = tr("请先保存当前输入，再新建连接。");
+      return;
+    }
+    $("protocol").value = local ? "ollama" : "chat";
+    $("protocol").dispatchEvent(new Event("input", { bubbles: true }));
+    $("protocol").onchange();
+    if (!local) {
+      $("base").value = fast
+        ? "https://api.deepseek.com/beta"
+        : "https://api.deepseek.com/v1";
+      $("modelsPath").value = "/models";
+      $("model").value = "deepseek-flash";
+    }
+    $("mode").value = fast ? "fim" : "chat";
+    $("fast").checked = fast;
+    $("applyGoal").hidden = true;
+    $("switchChat").hidden = !fast;
+    $("connection").classList.toggle("simple", true);
+    preset = JSON.stringify(data());
+    sync();
+    if (local) fetchList(true);
+    $(local ? "model" : "key").focus();
+  };
+}
+$("quickFast").onclick = () => previewGoal("fast");
+$("quickSmart").onclick = () => previewGoal("smart");
+$("quickLocal").onclick = () => previewGoal("local");
+$("manual").onclick = () => {
+  $("connection").classList.toggle("simple", false);
+  $("applyGoal").hidden = $("switchChat").hidden = true;
+  $("plan").textContent = tr("手动配置");
+};
+$("switchChat").onclick = () => {
+  if ($("base").value !== "https://api.deepseek.com/beta") return;
+  $("mode").value = "chat";
+  $("base").value = "https://api.deepseek.com/v1";
+  $("mode").dispatchEvent(new Event("input", { bubbles: true }));
+  $("mode").onchange();
+  $("plan").textContent = tr("Chat · 保留单行补全，保存时核对新地址。");
+  $("switchChat").hidden = $("applyGoal").hidden = true;
+};
+$("clearHistory").onclick = () => post("clearHistory");
 for (const button of $("starters").querySelectorAll("button")) {
   button.onclick = () => {
     $("connectionsTab").click();
@@ -557,17 +655,19 @@ for (const button of $("starters").querySelectorAll("button")) {
     const protocol = $("protocol");
     const unchanged = preset && JSON.stringify(data()) === preset;
     if (
-      !unchanged &&
+      !unchanged && (dirty ||
       ($("key").value ||
         $("model").value ||
         $("modelsPath").value ||
         $("exact").checked ||
-        ($("base").value && $("base").value !== "http://127.0.0.1:11434"))
+        ($("base").value && $("base").value !== "http://127.0.0.1:11434")))
     ) {
       hint(tr("已有输入，请在协议中切换"));
       protocol.focus();
       return;
     }
+    $("manual").onclick();
+    $("fast").checked = false;
     protocol.value = d.protocol;
     protocol.dispatchEvent(new Event("input", { bubbles: true }));
     protocol.dispatchEvent(new Event("change", { bubbles: true }));
@@ -741,13 +841,16 @@ window.addEventListener("message", ({ data: m }) => {
     $("fetch").disabled = false;
     hint("");
     $("modelCount").textContent = "（" + ids.length + "）";
+    if ($("protocol").value === "ollama" && !ids.length) hint(localHelp(), true);
+    if ($("protocol").value === "ollama" && !id && !$("model").value && ids.length === 1)
+      $("model").value = ids[0];
     if (document.activeElement === $("model")) show();
   } else if (m.type === "error" && m.source === "models") {
     if (m.seq !== seq) return;
     $("fetch").disabled = false;
-    hint(m.text + tr("，可手填 ID"), true);
+    hint(m.text + ($("protocol").value === "ollama" ? " " + localHelp() : tr("，可手填 ID")), true);
   } else if (m.type === "notice" || m.type === "error")
-    notice(m.text, m.type === "error");
+    notice(m.text + (m.source === "test" && $("protocol").value === "ollama" ? " " + localHelp() : ""), m.type === "error");
 });
 new MutationObserver(() => render()).observe(document.body, {
   attributes: true,

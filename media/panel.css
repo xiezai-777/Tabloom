@@ -164,3 +164,8 @@ kbd {font:inherit; white-space:nowrap}
 }
 @keyframes check {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
 @keyframes selectCard {from {background-color:var(--vscode-list-hoverBackground); color:var(--vscode-list-hoverForeground,var(--vscode-foreground))}}
+
+#goals {margin-bottom:12px}
+#goals .buttons {flex-wrap:wrap}
+#connection.simple > label:has(#name,#auth,#protocol) {display:none}
+#breakdown {font-variant-numeric:tabular-nums}

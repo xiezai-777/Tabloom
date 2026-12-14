@@ -1,6 +1,6 @@
 "use strict";
 // Local counters only. "Ready" means handed to the editor, not necessarily painted.
-function usage() {
+function usage(history, changed = () => {}) {
   const sessions = new Map();
   function get(p) {
     const key = JSON.stringify([p.id, p.model, p.fastModel, p.url, p.mode]);
@@ -17,26 +17,37 @@ function usage() {
   return {
     start(p) {
       const row = get(p);
+      let record;
       let returned = false,
         committed = false;
       return {
+        route(fast, scene) {
+          record = history?.start(p, (fast && p.fastModel) || p.model, scene);
+        },
         request() {
+          record?.("calls", 1);
           row.calls++;
         },
         ready(ms) {
           if (returned) return;
           returned = true;
           row.ready++;
+          record?.("ready", 1, ms);
           if (Number.isFinite(ms)) {
             row.samples.push(Math.max(0, Math.round(ms)));
             if (row.samples.length > 100) row.samples.shift();
           }
+          changed();
         },
         accept(text) {
           if (committed || !returned) return;
           committed = true;
           row.accepted++;
-          row.chars += Array.from(text).length;
+          const chars = Array.from(text).length;
+          row.chars += chars;
+          record?.("accepted", 1);
+          record?.("chars", chars);
+          changed();
         },
       };
     },

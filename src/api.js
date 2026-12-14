@@ -245,9 +245,16 @@ function pythonBody(text, header, style) {
   );
 }
 
-const { stripEcho, stripSuffix, plausible, commentOnly } = require("./quality");
+const {
+  stripEcho,
+  stripSuffix,
+  plausible,
+  commentOnly,
+  blockLines,
+  EXTRA_LINES,
+} = require("./quality");
 
-function clean(raw, ctx, limit, commentMode = false) {
+function clean(raw, ctx, limit, commentMode = false, finishBlock = false) {
   let s = raw
     .replace(/\r\n?/g, "\n")
     .replace(/^\s*\x60{3}[^\n]*\n/, "")
@@ -257,11 +264,11 @@ function clean(raw, ctx, limit, commentMode = false) {
   const header = pythonHeader(ctx);
   if (header) s = pythonBody(s, header, ctx.style);
   const leading = s.match(/^(?:[ \t]*\n)+/)?.[0].match(/\n/g).length || 0;
-  s = s
-    .split("\n")
-    .slice(0, limit + leading)
-    .join("\n")
-    .trimEnd();
+  const lines = s.split("\n");
+  const cap = limit + leading;
+  const end =
+    commentMode && finishBlock ? blockLines(lines, cap, ctx.language) : cap;
+  s = lines.slice(0, end).join("\n").trimEnd();
   s = stripSuffix(s, tail, ctx);
   if (commentMode && commentOnly(s, ctx.language)) return "";
   return s.trim() && plausible(s, ctx) ? s : "";
@@ -374,7 +381,13 @@ async function complete(
           if (opt.onPartial && chunk && !/^\s*`{1,3}[^\n]*$/.test(text)) {
             const preview = opt.commentText
               ? ""
-              : clean(text, ctx, opt.maxLines, opt.commentMode);
+              : clean(
+                  text,
+                  ctx,
+                  opt.maxLines,
+                  opt.commentMode,
+                  opt.finishBlock,
+                );
             if (preview) opt.onPartial(preview);
           }
         }
@@ -382,7 +395,9 @@ async function complete(
         if (ctx.task === "next-edit" || !chunk.includes("\n")) continue;
         const content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
         const body = stripEcho(content, ctx.prefix, true).trimStart();
-        if ((body.match(/\n/g) || []).length >= opt.maxLines) break;
+        const cap =
+          opt.maxLines + (opt.commentMode && opt.finishBlock ? EXTRA_LINES : 0);
+        if ((body.match(/\n/g) || []).length >= cap) break;
       }
     } else text = extract(await readJSON(res));
     if (text) mark();
@@ -394,6 +409,7 @@ async function complete(
       ctx,
       opt.maxLines,
       opt.commentMode,
+      opt.finishBlock,
     );
   } catch (e) {
     if (timedOut) throw Error(phase + tr("超时（") + opt.timeout + tr(" 秒）"));
