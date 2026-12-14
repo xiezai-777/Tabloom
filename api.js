@@ -369,7 +369,9 @@ async function complete(
             break;
           }
           if (opt.onPartial && chunk && !/^\s*`{1,3}[^\n]*$/.test(text)) {
-            const preview = clean(text, ctx, opt.maxLines);
+            const preview = opt.commentText
+              ? ""
+              : clean(text, ctx, opt.maxLines);
             if (preview) opt.onPartial(preview);
           }
         }
@@ -383,6 +385,7 @@ async function complete(
     if (text) mark();
     if (ctx.task === "next-edit") return text;
     controller.signal.throwIfAborted();
+    if (opt.commentText) return require("./cursor").commentText(text);
     return clean(text.split(/\r?\n\r?\n/, 1)[0], ctx, opt.maxLines);
   } catch (e) {
     if (timedOut) throw Error(phase + "超时（" + opt.timeout + " 秒）");

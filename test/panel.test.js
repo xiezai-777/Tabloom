@@ -22,7 +22,8 @@ function panel() {
       });
     return fields.get(id);
   }
-  runInNewContext(readFileSync(require.resolve("../media/panel.js"), "utf8"), {
+  const context = {
+    URL,
     acquireVsCodeApi: () => ({ postMessage: (m) => messages.push(m) }),
     document: { getElementById: field, querySelectorAll: () => [] },
     window: { addEventListener() {} },
@@ -32,12 +33,16 @@ function panel() {
     },
     clearTimeout,
     setTimeout,
-  });
+  };
+  runInNewContext(
+    readFileSync(require.resolve("../media/panel.js"), "utf8"),
+    context,
+  );
   field("base").value = "https://example.com/v1";
   field("model").value = "demo";
   field("auth").value = "Bearer";
   field("protocol").value = "chat";
-  return { field, messages };
+  return { field, messages, context };
 }
 for (const action of ["models", "save"]) {
   test("new connection forwards API key for " + action, () => {
@@ -72,4 +77,21 @@ test("unconfirmed key changes cannot trigger an automatic model request", async 
   field("modelsPath").value = "/unapproved";
   field("modelsPath").onchange();
   assert.match(field("hint").textContent, /先保存确认/);
+});
+test("same origin edits are neutral, cross origin changes warn", () => {
+  const { field, context } = panel();
+  runInNewContext(
+    'id="p";profiles=[{id,base:"https://example.com/v1",hasKey:true,protocol:"chat",auth:"Bearer"}];trustedTarget=target()',
+    context,
+  );
+  let error;
+  field("hint").classList.toggle = (_, v) => (error = v);
+  field("base").value = "https://example.com/beta";
+  field("base").onchange();
+  assert.equal(field("hint").textContent, "地址已修改，保存后生效");
+  assert.equal(error, false);
+  field("base").value = "https://other.example.com";
+  field("key").value = "dummy";
+  field("base").onchange();
+  assert.equal(error, true);
 });

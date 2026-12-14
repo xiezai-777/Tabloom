@@ -262,3 +262,72 @@ for (const scenario of ["approve", "cancel", "stale"])
     await actions.next();
     assert.deepEqual(applied, scenario === "approve" ? ["new()"] : []);
   });
+
+test("next edit replaces a unique anchor while preserving the line", () => {
+  const ctx = { lines: [{ line: 7, text: "    return oldName(user);" }] };
+  const predict = (before, after) =>
+    parseEdit(JSON.stringify({ line: 7, before, after }), ctx);
+  assert.equal(
+    predict("oldName", "newName").after,
+    "    return newName(user);",
+  );
+  assert.equal(predict("oldName", "oldName"), undefined);
+  assert.throws(() => predict("e", "x"), /不匹配/);
+  assert.throws(() => predict("missing", "x"), /不匹配/);
+});
+test("next edit retries transient failures once, separates timeout and cancellation", async () => {
+  const m = {};
+  new Function(
+    "module",
+    "require",
+    require("node:fs").readFileSync(require.resolve("../next"), "utf8"),
+  )(m, (id) => (id === "vscode" ? {} : require("../services")));
+  const request = m.exports.requestEdit;
+  let n = 0;
+  assert.equal(
+    await request(
+      async () => {
+        if (!n++) throw Error("ECONNRESET");
+        return "{}";
+      },
+      {},
+      new AbortController(),
+    ),
+    "{}",
+  );
+  assert.equal(n, 2);
+  for (const [reason, pattern, count] of [
+    ["ECONNRESET", /网络请求失败/, 2],
+    ["等待响应头超时", /每次 3 秒/, 2],
+    ["HTTP 401", /401/, 1],
+  ]) {
+    n = 0;
+    await assert.rejects(
+      request(
+        async () => {
+          n++;
+          throw Error(reason);
+        },
+        {},
+        new AbortController(),
+      ),
+      pattern,
+    );
+    assert.equal(n, count);
+  }
+  const ctrl = new AbortController();
+  n = 0;
+  await assert.rejects(
+    request(
+      async () => {
+        n++;
+        ctrl.abort();
+        throw Error("ECONNRESET");
+      },
+      {},
+      ctrl,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(n, 1);
+});

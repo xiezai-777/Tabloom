@@ -169,7 +169,7 @@ test("legacy chat gateway", () => {
 });
 async function fixture(t, outputs, protocol = "responses", initial) {
   const called = [];
-  let dashboard;
+  let dashboard, status;
   let requests = 0,
     provider,
     stored = initial;
@@ -213,7 +213,8 @@ async function fixture(t, outputs, protocol = "responses", initial) {
       onDidChangeConfiguration: () => {},
     },
     window: {
-      createStatusBarItem: () => ({ show() {} }),
+      createStatusBarItem: (_, priority) =>
+        priority === 51 ? (status = { show() {} }) : { show() {} },
       showQuickPick: async (list) =>
         list.find((x) => x.id === protocol) || list[0],
       showInputBox: async () => inputs.shift(),
@@ -302,6 +303,7 @@ async function fixture(t, outputs, protocol = "responses", initial) {
     ask,
     settings,
     called,
+    status,
     get requests() {
       return requests;
     },
@@ -657,4 +659,87 @@ test("delete aborts model list, benchmark, connection test and inline HTTP for t
   assert.equal(closed, 4);
   assert(!other.signal.aborted);
   assert.equal(api.state().profiles.length, 0);
+});
+
+test("automatic completion uses bounded ranges for long JS, HTML, CSS and file start", async (t) => {
+  const fx = await fixture(t);
+  for (const [languageId, left, right] of [
+    ["javascript", "return ", ";"],
+    ["html", "<main>\n\n  ", "</main>"],
+    ["css", "#", " {}"],
+    ["javascript", "", "function sum() {}"],
+  ]) {
+    const source =
+      (left ? "// previous\n".repeat(780) : "") +
+      left +
+      right +
+      "\n".repeat(2000);
+    const at = source.length - right.length - 2000;
+    const ranges = [];
+    Object.assign(fx.doc, {
+      languageId,
+      lineCount: 2780,
+      version: fx.doc.version + 1,
+      getText: (r) => {
+        ranges.push(r.end - r.start);
+        return source.slice(r.start, r.end);
+      },
+      lineAt: () => ({ text: "" }),
+    });
+    const items = await fx.provider.provideInlineCompletionItems(
+      fx.doc,
+      at,
+      { triggerKind: 1 },
+      { onCancellationRequested: () => ({ dispose() {} }) },
+    );
+    assert.equal(items.length, 1, languageId + left);
+    assert(ranges.every((size) => size <= 4000));
+  }
+});
+test("comment text is single-line, strings and disabled commentCode never request", async (t) => {
+  const fx = await fixture(t, [
+    " failing test\ndef foo():",
+    "def wrong():",
+    "return 42",
+  ]);
+  fx.doc.languageId = "python";
+  const query = async (s) => {
+    fx.doc.version++;
+    fx.doc.getText = (r) => s.slice(r.start, r.end);
+    return (
+      await fx.provider.provideInlineCompletionItems(
+        fx.doc,
+        s.length,
+        { triggerKind: 1 },
+        { onCancellationRequested: () => ({ dispose() {} }) },
+      )
+    )[0]?.insertText;
+  };
+  assert.equal(await query("# TODO: fix the"), " failing test");
+  assert.equal(await query("# TODO: write"), undefined);
+  assert.equal(await query('msg = "hello wor'), undefined);
+  fx.settings.completeComments = false;
+  assert.equal(await query("# TODO: fix the"), undefined);
+  fx.settings.commentCode = false;
+  assert.equal(await query("# sum numbers\n"), undefined);
+  assert.equal(fx.requests, 2);
+  fx.settings.commentCode = true;
+  assert.equal(await query("# sum numbers\n"), "return 42");
+});
+test("cache hit clears the last failure without an extra request", async (t) => {
+  const fx = await fixture(t, (_, res, n) => {
+    if (n === 2) res.writeHead(500).end("temporary");
+    else res.end(JSON.stringify({ output_text: "a + b;" }));
+  });
+  const original = fx.doc.getText;
+  assert.equal((await fx.ask()).length, 1);
+  fx.doc.version++;
+  fx.doc.getText = (r) => "let z =;".slice(r.start, r.end);
+  assert.deepEqual(await fx.ask(), []);
+  assert.match(fx.status.text, /请求失败/);
+  fx.doc.version++;
+  fx.doc.getText = original;
+  assert.equal((await fx.ask()).length, 1);
+  assert.doesNotMatch(fx.status.text, /请求失败/);
+  assert.equal(fx.requests, 2);
 });

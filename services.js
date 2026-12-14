@@ -279,18 +279,29 @@ function parseEdit(raw, ctx) {
   } catch {
     throw Error("模型没有返回有效编辑 JSON");
   }
-  if (edit && typeof edit === "object" && !Object.keys(edit).length) return;
-  const row = ctx.lines.find((r) => r.line === edit?.line);
+  if (!edit || (typeof edit === "object" && !Object.keys(edit).length)) return;
+  const row = ctx.lines.find((r) => r.line === edit.line);
   if (
     !row ||
-    row.text !== edit.before ||
+    typeof edit.before !== "string" ||
     typeof edit.after !== "string" ||
     edit.after.length > 2000 ||
     /[\r\n\0]/.test(edit.after)
   )
     throw Error("建议与原文不匹配，已忽略");
-  if (edit.before !== edit.after)
-    return { line: row.line, before: row.text, after: edit.after };
+  const anchor = edit.before;
+  const start = row.text.indexOf(anchor);
+  if (
+    anchor !== row.text &&
+    (!anchor.trim() || start < 0 || start !== row.text.lastIndexOf(anchor))
+  )
+    throw Error("建议与原文不匹配，已忽略");
+  if (anchor === edit.after) return;
+  const after =
+    row.text.slice(0, start) +
+    edit.after +
+    row.text.slice(start + anchor.length);
+  return { line: row.line, before: row.text, after };
 }
 module.exports = {
   modelEndpoint,

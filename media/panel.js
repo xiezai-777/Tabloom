@@ -334,6 +334,9 @@ function canReuseKey() {
     saved.protocol !== $("protocol").value
   )
     return false;
+  return sameOrigin(saved);
+}
+function sameOrigin(saved) {
   try {
     return new URL(saved.base).origin === new URL($("base").value).origin;
   } catch {
@@ -350,7 +353,9 @@ function queue() {
   )
     return;
   if (trustedTarget !== target()) {
-    hint("地址未确认，请先保存确认或手动刷新模型", true);
+    const saved = profiles.find((p) => p.id === id);
+    if (saved && sameOrigin(saved)) hint("地址已修改，保存后生效");
+    else hint("地址未确认，请先保存确认或手动刷新模型", !!saved);
     return;
   }
   timer = setTimeout(() => fetchList(false), 500);
@@ -457,7 +462,9 @@ $("connection").oninput = (ev) => {
   ) {
     const reuse = canReuseKey();
     $("key").placeholder = reuse ? "留空沿用" : "输入 Key";
-    if (!reuse) hint("请重新输入密钥", true);
+    const saved = profiles.find((p) => p.id === id);
+    if (!reuse) hint("请重新输入密钥", !!saved && !sameOrigin(saved));
+    else if (target() !== trustedTarget) hint("地址已修改，保存后生效");
   }
 };
 $("fast").onchange = sync;

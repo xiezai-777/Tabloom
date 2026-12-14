@@ -232,6 +232,12 @@
           "description": "本地分析当前文件和同工作区已打开的同语言文件，只附加风格特征。",
           "scope": "application"
         },
+        "tabloom.completeComments": {
+          "default": true,
+          "type": "boolean",
+          "description": "在注释内只补全当前行的注释文本。关闭后跳过注释。",
+          "scope": "application"
+        },
         "tabloom.commentCode": {
           "default": true,
           "type": "boolean",
@@ -277,6 +283,11 @@
       }
     },
     "keybindings": [
+      {
+        "command": "editor.action.inlineSuggest.commit",
+        "key": "tab",
+        "when": "tabloom.leading && inlineSuggestionVisible && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
+      },
       {
         "command": "tabloom.acceptRefreshing",
         "key": "tab",

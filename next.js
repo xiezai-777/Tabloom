@@ -1,6 +1,33 @@
 "use strict";
 const v = require("vscode");
 const { parseEdit } = require("./services");
+async function requestEdit(run, ctx, parent) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    parent.signal.throwIfAborted();
+    const child = new AbortController();
+    const cancel = () => child.abort();
+    parent.signal.addEventListener("abort", cancel, { once: true });
+    try {
+      return await run(ctx, child);
+    } catch (e) {
+      parent.signal.throwIfAborted();
+      if (e.name === "AbortError") throw e;
+      const timeout = /超时|TIMEOUT|ETIMEDOUT|HTTP 408/.test(e.message);
+      const network =
+        /ECONN|EAI_AGAIN|ENOTFOUND|UND_ERR_SOCKET|网络|HTTP 5/.test(e.message);
+      if (!timeout && !network) throw e;
+      if (attempt)
+        throw Error(
+          timeout
+            ? "下一处编辑超时（每次 3 秒，已重试）。请更换低延迟模型或检查网络。"
+            : "下一处编辑网络请求失败（已重试）。请测试连接并检查代理。" +
+                e.message,
+        );
+    } finally {
+      parent.signal.removeEventListener("abort", cancel);
+    }
+  }
+}
 function installNext({ register, subscriptions, allowed, run, auto, notify }) {
   const w = v.window;
   let pending, ctrl, timer, recent;
@@ -95,7 +122,7 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
       action.show();
     }
     try {
-      const raw = await run(ctx, req);
+      const raw = await requestEdit(run, ctx, req);
       if (
         req.signal.aborted ||
         editor !== w.activeTextEditor ||
@@ -104,7 +131,7 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
         return;
       const edit = parseEdit(raw || "{}", ctx);
       if (!edit) {
-        if (manual) w.showInformationMessage("暂无关联修改建议");
+        if (manual) w.showInformationMessage("没有可预测的下一处编辑");
         return;
       }
       pending = { editor, version, ...edit };
@@ -125,6 +152,11 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
       v.commands.executeCommand("setContext", "tabloom.hasEdit", true);
       if (manual) await review();
     } catch (e) {
+      if (e.name === "AbortError") return;
+      if (/建议与原文不匹配/.test(e.message)) {
+        if (manual) w.showInformationMessage("没有可预测的下一处编辑");
+        return;
+      }
       if (!req.signal.aborted) {
         if (manual) w.showErrorMessage(e.message);
         else notify(e.message);
@@ -162,4 +194,4 @@ function installNext({ register, subscriptions, allowed, run, auto, notify }) {
   register("dismiss", reset);
   return reset;
 }
-module.exports = { installNext };
+module.exports = { installNext, requestEdit };

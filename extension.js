@@ -34,6 +34,7 @@ function options() {
       "smartTrigger",
       "style",
       "commentCode",
+      "completeComments",
       "diagnostics",
       "prefetch",
       "candidates",
@@ -299,6 +300,7 @@ async function activate(context) {
     status.show();
   }
   function reset() {
+    triggers.clear();
     provider?.cancel();
     recent.clear();
     stopAhead();
@@ -658,15 +660,16 @@ async function activate(context) {
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
     run: async (ctx, ctrl) => {
+      const editOptions = { ...options(), timeout: 3 };
       if (!isFim(profile) || profile.protocol !== "chat")
-        return run(profile, options(), ctx, ctrl);
+        return run(profile, editOptions, ctx, ctrl);
       // Next edit predicts JSON, which requires an instruction-capable endpoint.
       if (addressMode(profile) === "exact" && profile.fim !== "prefix")
         throw Error("下一处编辑需要 Chat 端点，请切换 Chat 模式");
       const chat = { ...profile, mode: "chat", fim: false };
       if (addressMode(chat) !== "exact")
         chat.url = require("./services").urls(chat).url;
-      return run(chat, options(), ctx, ctrl);
+      return run(chat, editOptions, ctx, ctrl);
     },
     auto: () => config().get("autoNext"),
     notify: (msg) => {
@@ -720,6 +723,11 @@ async function activate(context) {
       )
         return;
       try {
+        if (
+          require("./cursor").cursorKind(target.prefix, entry.language) !==
+          "code"
+        )
+          return;
         const result = await run(
           p,
           opt,
@@ -747,21 +755,37 @@ async function activate(context) {
         if (speculative?.doc === doc) stopAhead();
       }),
     );
+  function eligible(doc, auto = true) {
+    const reason = !profile
+      ? "尚未配置连接"
+      : paused
+        ? "已暂停"
+        : !ws.isTrusted
+          ? "工作区未受信任"
+          : auto && !config().get("auto")
+            ? "已关闭自动补全"
+            : doc.uri &&
+                !["file", "untitled", "vscode-remote"].includes(doc.uri.scheme)
+              ? "不支持此文档类型"
+              : excluded(doc, options())
+                ? "语言或文件已排除"
+                : "";
+    if (reason) triggers.log("跳过：" + reason);
+    return !reason;
+  }
+  const triggers = require("./trigger").triggers(
+    v,
+    subscriptions,
+    eligible,
+    () => config().get("delay"),
+  );
   provider = streamingProvider(
     v,
     subscriptions,
-    async (doc, pos, ctx, controller, emit) => {
-      if (
-        !profile ||
-        paused ||
-        !ws.isTrusted ||
-        controller.signal.aborted ||
-        ctx.selectedCompletionInfo
-      )
-        return [];
+    async (doc, pos, ctx, controller, emit, timing) => {
+      const auto = timing.auto;
+      if (!eligible(doc, auto) || controller.signal.aborted) return [];
       let opt = options();
-      const auto = ctx.triggerKind === v.InlineCompletionTriggerKind.Automatic;
-      if ((auto && !opt.auto) || excluded(doc, opt)) return [];
       const offset = doc.offsetAt(pos),
         version = doc.version;
       const prefix = doc.getText(
@@ -770,9 +794,29 @@ async function activate(context) {
       const suffix = doc.getText(
         new v.Range(pos, doc.positionAt(offset + opt.suffix)),
       );
-      if (!prefix.trim() && !suffix.trim()) return [];
+      if (!prefix.trim() && !suffix.trim()) {
+        triggers.log("跳过：光标附近为空");
+        return [];
+      }
+      const kind = require("./cursor").cursorKind(prefix, doc.languageId);
+      if (kind === "string" || (kind === "comment" && !opt.completeComments)) {
+        triggers.log(
+          kind === "string" ? "跳过：字符串内" : "跳过：注释补全已关闭",
+        );
+        return [];
+      }
+      opt.commentText = kind === "comment";
       opt.commentMode =
-        opt.commentCode && smart.commentAbove(prefix, doc.languageId);
+        !opt.commentText && smart.commentAbove(prefix, doc.languageId);
+      if (opt.commentMode && !opt.commentCode) {
+        triggers.log("跳过：注释生成代码已关闭");
+        return [];
+      }
+      if (opt.commentText) {
+        opt.maxLines = 1;
+        opt.prefetch = false;
+        opt.crossFile = false;
+      }
       opt = tune(profile, opt, auto);
       const fast = !!opt.fast;
       running?.abort();
@@ -785,10 +829,11 @@ async function activate(context) {
         doc.isClosed ||
         p !== profile;
       try {
-        const key = recent.key(doc, fast, prefix, suffix);
+        const key = kind + recent.key(doc, fast, prefix, suffix);
         const hit = recent.get(key);
         if (hit)
           cache = {
+            kind,
             ...hit,
             doc,
             version,
@@ -800,7 +845,7 @@ async function activate(context) {
             time: Date.now(),
           };
         const cached = smart.reuse(
-          cache?.fast === fast ? cache : undefined,
+          cache?.fast === fast && cache.kind === kind ? cache : undefined,
           doc,
           version,
           offset,
@@ -814,6 +859,7 @@ async function activate(context) {
         const ahead = speculative;
         const match =
           ahead &&
+          ahead.kind === kind &&
           ahead.fast === fast &&
           ahead.doc === doc &&
           ahead.offset === offset &&
@@ -827,6 +873,7 @@ async function activate(context) {
           feedback = undefined;
           stopAhead();
           cache = {
+            kind,
             fast,
             doc,
             language: doc.languageId,
@@ -839,18 +886,23 @@ async function activate(context) {
           };
         }
         const count = auto ? 1 : opt.candidates;
-        if (
-          !texts &&
-          auto &&
-          opt.smartTrigger &&
-          !match &&
-          !smart.shouldTrigger(prefix, suffix, opt.commentMode)
-        )
-          return [];
+        if (!texts && auto && opt.smartTrigger && !match) {
+          const reason = smart.suppression(
+            prefix,
+            suffix,
+            opt.commentMode,
+            doc.languageId,
+            timing.opened,
+          );
+          if (reason) {
+            triggers.log("跳过：" + reason);
+            return [];
+          }
+        }
         if (!texts || (!auto && texts.length < count && !cache?.expanded)) {
           if (auto)
             await require("node:timers/promises").setTimeout(
-              opt.delay,
+              Math.max(0, opt.delay - (timing.elapsed || 0)),
               undefined,
               { signal: controller.signal },
             );
@@ -859,6 +911,7 @@ async function activate(context) {
             texts = ahead.texts;
             stopAhead();
             cache = {
+              kind,
               fast,
               doc,
               language: doc.languageId,
@@ -873,6 +926,7 @@ async function activate(context) {
             stopAhead();
             failure = "";
             render();
+            triggers.log((auto ? "自动" : "手动") + "请求 · " + doc.languageId);
             const input = { language: doc.languageId, prefix, suffix };
             if (!isFim(p)) {
               if (opt.crossFile) {
@@ -930,6 +984,7 @@ async function activate(context) {
             );
             if (stale() || !texts.length) return [];
             cache = {
+              kind,
               fast,
               doc,
               language: doc.languageId,
@@ -946,6 +1001,7 @@ async function activate(context) {
           }
         }
         if (stale() || !texts?.length) return [];
+        failure = "";
         if (feedback && !feedback.id) {
           feedback.id = randomUUID();
           if (acceptance.size >= 100)
@@ -975,6 +1031,7 @@ async function activate(context) {
         }
       }
     },
+    triggers,
   );
   subscriptions.push(
     v.languages.registerInlineCompletionItemProvider(
@@ -983,6 +1040,7 @@ async function activate(context) {
     ),
   );
   await load(await readConnections());
+  triggers.schedule(w.activeTextEditor, true);
 }
 function deactivate() {
   return conflicts?.shutdown();

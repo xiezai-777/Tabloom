@@ -501,3 +501,40 @@ for (const route of ["native", "refresh gap"]) {
     },
   );
 }
+test("column zero gives visible indented ghosts Tab priority only at that position", async () => {
+  const doc = { version: 1, offsetAt: (p) => p.character },
+    selection = { active: { character: 0 } },
+    events = [],
+    window = {
+      activeTextEditor: { document: doc, selection },
+      onDidChangeTextEditorSelection: (fn) => (window.move = fn),
+    };
+  const provider = streamingProvider(
+    {
+      window,
+      workspace: { onDidChangeTextDocument: (fn) => (window.edit = fn) },
+      commands: { executeCommand: (...args) => events.push(args) },
+    },
+    [],
+    async () => [{ insertText: "    hello()" }],
+  );
+  await provider.provideInlineCompletionItems(
+    doc,
+    selection.active,
+    {},
+    { onCancellationRequested: () => ({ dispose() {} }) },
+  );
+  window.edit({ document: doc, contentChanges: [] });
+  assert.equal(events.length, 1);
+  selection.active = { character: 1 };
+  window.move();
+  assert.deepEqual(
+    events,
+    [true, false].map((x) => ["setContext", "tabloom.leading", x]),
+  );
+  const binding = require("../package.json").contributes.keybindings.find((b) =>
+    b.when?.includes("tabloom.leading"),
+  );
+  assert.equal(binding.command, "editor.action.inlineSuggest.commit");
+  assert.match(binding.when, /&& inlineSuggestionVisible/);
+});

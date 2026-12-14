@@ -38,7 +38,7 @@ function recentCompletions() {
 
 // VS Code consumes one result per provider call. Return the first usable token
 // immediately, then let refresh calls read snapshots without starting another fetch.
-function streamingProvider(v, subscriptions, produce) {
+function streamingProvider(v, subscriptions, produce, triggers) {
   const w = v.window;
   let current,
     completed,
@@ -46,7 +46,12 @@ function streamingProvider(v, subscriptions, produce) {
     committed,
     serial = 0;
   // During hide -> trigger VS Code briefly has no native suggestion for Tab.
-  let gap, release;
+  let gap, release, leading;
+  function leadingTab(doc, offset) {
+    if (!!leading !== !!doc)
+      void v.commands.executeCommand("setContext", "tabloom.leading", !!doc);
+    leading = doc ? { doc, offset, version: doc.version } : undefined;
+  }
   function clearGap() {
     if (!gap) return;
     gap = undefined;
@@ -89,6 +94,7 @@ function streamingProvider(v, subscriptions, produce) {
   function markCommit(doc, offset) {
     // VS Code automatically asks again after accepting an inline suggestion.
     // Only suppress the request at this exact insertion, never the next edit.
+    triggers?.clear();
     committed = { doc, version: doc.version, offset };
     if (
       current?.auto &&
@@ -149,6 +155,7 @@ function streamingProvider(v, subscriptions, produce) {
     );
   function cancel(job = current) {
     if (!job || job !== current) return;
+    if (leading?.doc === job.doc) leadingTab();
     if (job === gap) clearGap();
     current = undefined;
     clearTimeout(job.timer);
@@ -215,6 +222,8 @@ function streamingProvider(v, subscriptions, produce) {
     if (owner[event]) subscriptions.push(owner[event](fn));
   };
   watch(v.workspace, "onDidChangeTextDocument", (e) => {
+    if (leading?.doc === e.document && leading.version !== e.document.version)
+      leadingTab();
     if (
       committed?.doc === e.document &&
       committed.version !== e.document.version
@@ -250,11 +259,19 @@ function streamingProvider(v, subscriptions, produce) {
     if (committed?.doc === d) committed = undefined;
   });
   function reset() {
+    leadingTab();
     completed = accepted = committed = undefined;
     cancel();
   }
   watch(w, "onDidChangeActiveTextEditor", reset);
   watch(w, "onDidChangeTextEditorSelection", () => {
+    const editor = w.activeTextEditor;
+    if (
+      leading &&
+      (editor?.document !== leading.doc ||
+        leading.doc.offsetAt(editor.selection.active) !== leading.offset)
+    )
+      leadingTab();
     if (current && !valid(current)) cancel();
   });
   subscriptions.push({ dispose: reset });
@@ -263,7 +280,9 @@ function streamingProvider(v, subscriptions, produce) {
     async provideInlineCompletionItems(doc, pos, ctx, token) {
       if (token.isCancellationRequested) return [];
       const offset = doc.offsetAt(pos);
+      const timing = triggers?.consume(doc) || {};
       const auto =
+        timing.forcing ||
         ctx.triggerKind === (v.InlineCompletionTriggerKind?.Automatic ?? 1);
       if (
         auto &&
@@ -273,17 +292,44 @@ function streamingProvider(v, subscriptions, produce) {
       )
         return [];
       committed = undefined;
-      if (ctx.selectedCompletionInfo) {
-        cancel();
-        return [];
-      }
+      const selected = ctx.selectedCompletionInfo;
+      const visible = (items) => {
+        if (
+          !selected &&
+          pos.character === 0 &&
+          /^[ \t]/.test(items?.[0]?.insertText)
+        )
+          leadingTab(doc, offset);
+        else leadingTab();
+        if (!selected || !items?.length) return items;
+        const { range, text } = selected;
+        if (
+          !range ||
+          doc.offsetAt(range.end) !== offset ||
+          range.start.line !== pos.line
+        )
+          return [];
+        const typed = doc.getText(range);
+        const compatible = items
+          .filter((i) => (typed + i.insertText).startsWith(text))
+          .map((i) => {
+            const item = new v.InlineCompletionItem(
+              typed + i.insertText,
+              range,
+            );
+            item.command = i.command;
+            return item;
+          });
+        if (!compatible.length) triggers?.log("跳过：与当前选中候选不匹配");
+        return compatible;
+      };
       if (
         current?.items &&
         current.doc === doc &&
         current.offset === offset &&
         valid(current)
       )
-        return current.items;
+        return visible(current.items);
       cancel();
       completed = undefined;
       const controller = new AbortController();
@@ -344,13 +390,16 @@ function streamingProvider(v, subscriptions, produce) {
           refresh(job);
         } else if (gap !== job && !job.timer && !job.refreshing) retire(job);
       };
-      produce(doc, pos, ctx, controller, emit).then(finish, () => finish([]));
+      produce(doc, pos, ctx, controller, emit, { ...timing, auto }).then(
+        finish,
+        () => finish([]),
+      );
       const result = await first;
       return token.isCancellationRequested ||
         controller.signal.aborted ||
         doc.version !== job.version
         ? []
-        : job.items || result;
+        : visible(job.items || result);
     },
   };
 }

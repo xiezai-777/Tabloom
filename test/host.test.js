@@ -133,3 +133,35 @@ test("cross-origin refresh waits for confirmation and never reuses a previous se
   await receive(msg);
   assert.deepEqual(sent, ["Bearer new"]);
 });
+test("new keyed refresh waits for approval, remembers exact targets and honors cancellation", async (t) => {
+  const { api, receive } = host(
+    profileOf({ ...input, base: "https://old.example" }),
+  );
+  let sent = 0,
+    calls = 0;
+  t.mock.method(global, "fetch", async () => {
+    sent++;
+    return Response.json({ data: [] });
+  });
+  const msg = { type: "models", manual: true, id: "", data: input };
+  api.confirm = () => {
+    calls++;
+  };
+  await receive(msg);
+  await receive({ ...msg, manual: false });
+  assert.equal(sent, 0);
+  api.confirm = () => {
+    calls++;
+    return "确认刷新";
+  };
+  await receive(msg);
+  await receive(msg);
+  assert.deepEqual([sent, calls], [2, 2]);
+  api.confirm = async () => {
+    calls++;
+    await receive({ type: "cancel" });
+    return "确认刷新";
+  };
+  await receive({ ...msg, data: { ...input, modelsPath: "/other" } });
+  assert.deepEqual([sent, calls], [2, 3]);
+});

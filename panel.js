@@ -42,7 +42,7 @@ function dashboard(api) {
         localResourceRoots: [],
       },
     );
-    let trusted;
+    const trusted = new Set();
     const target = (p) =>
       JSON.stringify([p.url, modelEndpoint(p), p.auth, p.protocol]);
     const panel = page,
@@ -118,11 +118,17 @@ function dashboard(api) {
             const p = profileOf(msg.data, old);
             if (msg.type === "models") {
               const destination = target(p);
+              const known =
+                trusted.has(destination) ||
+                profiles.some((saved) => target(saved) === destination);
+              if (!known && msg.manual !== true) return send("modelsDone");
+              fetching?.abort();
+              const ctrl = (fetching = new AbortController());
               if (msg.manual === true) {
                 if (
-                  old &&
-                  new URL(old.url).origin !== new URL(p.url).origin &&
-                  trusted !== destination
+                  !known &&
+                  (p.key ||
+                    (old && new URL(old.url).origin !== new URL(p.url).origin))
                 ) {
                   const approved = await v.window.showWarningMessage(
                     "确认信任新地址？",
@@ -130,26 +136,21 @@ function dashboard(api) {
                       modal: true,
                       detail:
                         "将向 " +
-                        p.modelsUrl +
+                        modelEndpoint(p) +
                         " 发送模型列表请求。请确认地址可信。",
                     },
                     "确认刷新",
                   );
                   if (
+                    ctrl.signal.aborted ||
                     approved !== "确认刷新" ||
-                    !api.state().profiles.includes(old)
+                    (old && !api.state().profiles.includes(old))
                   )
                     return send("modelsDone");
+                  trusted.add(destination);
                 }
-                trusted = destination;
                 send("modelsTrusted");
-              } else if (
-                trusted !== destination &&
-                (!old || target(old) !== destination)
-              )
-                throw Error("地址未确认，请先保存确认或手动刷新模型");
-              fetching?.abort();
-              const ctrl = (fetching = new AbortController());
+              }
               const ids = await api.requests.run(old?.id, ctrl, () =>
                 listModels(p, ctrl.signal, api.options().timeout),
               );
