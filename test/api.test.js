@@ -167,13 +167,14 @@ test("legacy chat gateway", () => {
   assert.equal(b.max_tokens, 128);
   assert.ok(!b.reasoning_effort);
 });
-async function fixture(t, outputs) {
+async function fixture(t, outputs, protocol = "responses") {
   const called = [];
   let requests = 0,
     provider,
     stored;
   const url = await server(t, (req, res) => {
     requests++;
+    if (typeof outputs === "function") return outputs(req, res, requests);
     res.end(
       JSON.stringify({ output_text: outputs?.[requests - 1] || "a + b;" }),
     );
@@ -185,7 +186,11 @@ async function fixture(t, outputs) {
   );
   settings.delay = 10;
   const commands = {};
-  const inputs = [url + "/v1/responses", "demo", "fake"];
+  const inputs = [
+    url + (protocol === "fim" ? "/v1" : "/v1/responses"),
+    "demo",
+    "fake",
+  ];
   const vscode = {
     commands: {
       registerCommand: (id, fn) => {
@@ -200,12 +205,16 @@ async function fixture(t, outputs) {
     },
     workspace: {
       isTrusted: true,
+      onDidChangeTextDocument: (fn) => {
+        called.push(fn);
+      },
       getConfiguration: () => ({ get: (k) => settings[k] }),
       onDidChangeConfiguration: () => {},
     },
     window: {
       createStatusBarItem: () => ({ show() {} }),
-      showQuickPick: async (list) => list[0],
+      showQuickPick: async (list) =>
+        list.find((x) => x.id === protocol) || list[0],
       showInputBox: async () => inputs.shift(),
       showWarningMessage: async () => true,
       showInformationMessage: async () => undefined,
@@ -448,4 +457,85 @@ test("one-line streaming skips echoed comments and declarations before stopping"
     ),
     "return n + 1;",
   );
+});
+test("VS Code FIM: first token before EOF, coalesced refresh and immediate cache on revisit", async (t) => {
+  let release;
+  const fx = await fixture(
+    t,
+    async (req, res) => {
+      assert.equal(req.url, "/v1/completions");
+      let raw = "";
+      for await (const part of req) raw += part;
+      const body = JSON.parse(raw);
+      assert.equal(body.prompt, "return ");
+      assert.equal(body.suffix, ";");
+      assert(!body.messages);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      release = () =>
+        res.end('data: {"choices":[{"text":" + b;"}]}\n\ndata: [DONE]\n\n');
+      res.write('data: {"choices":[{"text":"a"}]}\n\n');
+    },
+    "fim",
+  );
+  fx.settings.timeout = 1;
+  fx.vscode.window.activeTextEditor = {
+    document: fx.doc,
+    selection: { active: 7 },
+  };
+  let updated;
+  const refreshed = new Promise((r) => (updated = r));
+  fx.vscode.commands.executeCommand = async (id) => {
+    assert.equal(id, "editor.action.inlineSuggest.trigger");
+    updated((await fx.ask())[0].insertText);
+  };
+  assert.equal((await fx.ask())[0].insertText, "a");
+  release();
+  const timeout = AbortSignal.timeout(2000);
+  assert.equal(
+    await Promise.race([
+      refreshed,
+      new Promise(
+        (_, reject) =>
+          (timeout.onabort = () => reject(Error("refresh timeout"))),
+      ),
+    ]),
+    "a + b",
+  );
+  await new Promise((r) => setImmediate(r));
+  fx.doc.version++;
+  assert.equal((await fx.ask())[0].insertText, "a + b");
+  assert.equal(fx.requests, 1);
+});
+test("VS Code FIM: new keystroke closes streaming HTTP request and suppresses pending refresh", async (t) => {
+  let closed;
+  const disconnected = new Promise((r) => (closed = r));
+  const fx = await fixture(
+    t,
+    (_, res) => {
+      res.on("close", closed);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(
+        'data: {"choices":[{"text":"a"}]}\n\ndata: {"choices":[{"text":" + b"}]}\n\n',
+      );
+    },
+    "fim",
+  );
+  fx.vscode.window.activeTextEditor = {
+    document: fx.doc,
+    selection: { active: 7 },
+  };
+  assert.equal((await fx.ask())[0].insertText, "a");
+  fx.doc.version++;
+  for (const handler of fx.called.filter((x) => typeof x === "function"))
+    handler({ document: fx.doc });
+  await Promise.race([
+    disconnected,
+    new Promise(
+      (_, reject) =>
+        (AbortSignal.timeout(1000).onabort = () =>
+          reject(Error("HTTP not aborted"))),
+    ),
+  ]);
+  await new Promise((r) => setTimeout(r, 90));
+  assert(!fx.called.includes("editor.action.inlineSuggest.trigger"));
 });

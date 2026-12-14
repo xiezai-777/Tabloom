@@ -20,6 +20,9 @@
 <section class="library">
 <div id="starters" hidden>
 <h2>快速配置</h2>
+<button data-protocol="chat" data-mode="fim" data-base="https://api.deepseek.com/beta" data-model="deepseek-chat" data-list="/models"><i data-i="responses"></i><span>DeepSeek FIM<small>deepseek-chat</small></span></button>
+<button data-protocol="chat" data-mode="fim" data-base="https://api.mistral.ai/v1/fim" data-model="codestral-latest" data-list="/v1/models"><i data-i="responses"></i><span>Codestral<small>codestral-latest</small></span></button>
+<button data-protocol="chat" data-mode="fim" data-base="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen3-Coder-30B-A3B-Instruct" data-list="/v1/models"><i data-i="responses"></i><span>硅基流动<small>Qwen-Coder</small></span></button>
 <button data-protocol="chat"><i data-i="chat"></i><span>OpenAI 兼容<small>Chat Completions</small></span></button>
 <button data-protocol="messages"><i data-i="messages"></i><span>Anthropic<small>Messages</small></span></button>
 <button data-protocol="ollama"><i data-i="ollama"></i><span>本地 Ollama<small>127.0.0.1:11434</small></span></button>
@@ -35,7 +38,8 @@
 <p id="host" hidden></p>
 <form id="connection" autocomplete="off">
 <label>名称<input id="name" placeholder="日常开发" maxlength="60"></label>
-<label>协议<span class="select"><select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select><i data-i="down"></i></span></label>
+<label>协议<span class="select"><select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat" selected>OpenAI 兼容</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select><i data-i="down"></i></span></label>
+<label id="modeBox">模式<span class="select"><select id="mode"><option value="fim">FIM</option><option value="chat">Chat</option></select><i data-i="down"></i></span></label>
 <label>地址<span class="field"><input id="base" required type="url" spellcheck="false" placeholder="https://example.com/v1"></span></label>
 <label>认证方式<span class="select"><select id="auth"><option>Bearer</option><option>x-api-key</option><option>无认证</option></select><i data-i="down"></i></span></label>
 <label id="secret"><span class="keyLabel"><i data-i="key"></i>Key</span><input id="key" type="password" autocomplete="off" placeholder="输入 Key"></label>
@@ -53,7 +57,7 @@
 <label class="check"><input id="exact" type="checkbox">使用完整地址</label>
 <label>模型列表路径<input id="modelsPath" placeholder="默认自动识别"></label>
 <label id="compatBox" title="Responses 省略 store，Chat 使用 max_tokens" class="check"><input id="compat" type="checkbox">兼容模式</label>
-<label id="fimBox" title="模型需支持 suffix" class="check"><input id="fim" type="checkbox">原生 FIM</label>
+<label id="fimBox">FIM 格式<span class="select"><select id="fim"><option value="standard">Completions · prompt / suffix</option><option value="prefix">Chat Completions · prefix / suffix</option></select><i data-i="down"></i></span></label>
 </details>
 <div class="buttons"><button class="primary" type="submit">保存并启用</button><button type="button" id="test" title="调用模型，可能计费"><i data-i="pulse"></i>测试连接</button>
 <button type="button" id="use">切换连接</button></div>
@@ -79,8 +83,8 @@
 <label>补全行数上限<input type="number" min="1" max="20" id="maxLines" required></label>
 <label>输出 Token 上限<input type="number" min="16" max="8192" id="maxTokens" required></label>
 <label>请求超时 (秒)<input type="number" min="1" max="120" id="timeout" required></label>
-<label>光标前字符数<input type="number" min="100" max="32000" id="prefix" required></label>
-<label>光标后字符数<input type="number" min="0" max="16000" id="suffix" required></label>
+<label>光标前字符数<input type="number" min="100" max="4000" id="prefix" required></label>
+<label>光标后字符数<input type="number" min="0" max="1000" id="suffix" required></label>
 </div>
 </section>
 <section class="behavior"><h2>补全行为</h2>

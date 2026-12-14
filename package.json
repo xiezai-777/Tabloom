@@ -128,7 +128,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 3000,
-          "default": 300,
+          "default": 150,
           "description": "停止输入后等待的毫秒数。",
           "scope": "application"
         },
@@ -144,23 +144,23 @@
           "type": "integer",
           "minimum": 16,
           "maximum": 8192,
-          "default": 256,
+          "default": 96,
           "description": "输出 token 预算，推理模型可能需要调高。",
           "scope": "application"
         },
         "tabloom.prefix": {
           "type": "integer",
           "minimum": 100,
-          "maximum": 32000,
-          "default": 3200,
+          "maximum": 4000,
+          "default": 4000,
           "description": "光标前最多发送的字符数。",
           "scope": "application"
         },
         "tabloom.suffix": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 16000,
-          "default": 1200,
+          "maximum": 1000,
+          "default": 1000,
           "description": "光标后最多发送的字符数。",
           "scope": "application"
         },

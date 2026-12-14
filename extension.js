@@ -1,5 +1,7 @@
 "use strict";
 const v = require("vscode");
+const { recentCompletions, streamingProvider } = require("./inline");
+const { isFim, addressMode } = require("./modes");
 const { tune } = require("./latency");
 const { endpoint } = require("./api");
 const { window: w, workspace: ws, commands } = v;
@@ -13,7 +15,7 @@ const storage = "tabloom.connection.v1";
 const config = () => ws.getConfiguration("tabloom");
 function options() {
   const c = config();
-  return Object.fromEntries(
+  const settings = Object.fromEntries(
     [
       "prefix",
       "suffix",
@@ -39,6 +41,9 @@ function options() {
       "systemPrompt",
     ].map((k) => [k, c.get(k)]),
   );
+  settings.prefix = Math.min(settings.prefix, 4000);
+  settings.suffix = Math.min(settings.suffix, 1000);
+  return settings;
 }
 function excluded(doc, opt) {
   return (
@@ -50,25 +55,33 @@ function excluded(doc, opt) {
 }
 async function setup(old) {
   const pick = await w.showQuickPick(
-    Object.entries(names).map(([id, label]) => ({ id, label })),
+    [
+      { id: "fim", label: "FIM · Completions" },
+      ...Object.entries(names).map(([id, label]) => ({ id, label })),
+    ],
     { title: "1/5 · 选择补全协议" },
   );
   if (!pick) return;
-  const protocol = pick.id;
+  const fim = pick.id === "fim";
+  const protocol = fim ? "chat" : pick.id;
   const input = (title, value, prompt, extra = {}) =>
     w.showInputBox({ title, value, prompt, ignoreFocusOut: true, ...extra });
   const address = await input(
     "2/5 · 请求地址",
-    old?.protocol === protocol
+    old?.protocol === protocol && isFim(old) === fim
       ? old.url
       : protocol === "ollama"
         ? "http://127.0.0.1:11434"
         : "",
-    "完整 URL 或以 /v1 结尾的基础地址。请勿在 URL 中填写密钥。",
+    fim
+      ? "填写 FIM 基础地址或 /completions 完整地址。"
+      : "完整 URL 或以 /v1 结尾的基础地址。请勿在 URL 中填写密钥。",
     {
       validateInput: (s) => {
         try {
-          endpoint(s, protocol);
+          if (fim)
+            require("./services").urls({ base: s, protocol, mode: "fim" });
+          else endpoint(s, protocol);
         } catch {
           return "请输入有效的 HTTPS 或本机 HTTP 地址";
         }
@@ -76,7 +89,9 @@ async function setup(old) {
     },
   );
   if (!address) return;
-  const url = endpoint(address, protocol);
+  const fimUrls =
+    fim && require("./services").urls({ base: address, protocol, mode: "fim" });
+  const url = fim ? fimUrls.url : endpoint(address, protocol);
   const model = await input(
     "3/5 · 模型 ID",
     old?.model || "",
@@ -121,11 +136,27 @@ async function setup(old) {
       detail:
         "补全时会向 " +
         url +
-        " 发送当前文件的光标前后代码和语言 ID，可能产生费用。请确认地址可信。",
+        " 发送光标附近代码，可能产生费用。请确认地址可信。",
     },
     "保存并启用",
   );
-  if (ok) return { url, protocol, model: model.trim(), auth, key };
+  if (ok)
+    return {
+      url,
+      protocol,
+      model: model.trim(),
+      auth,
+      key,
+      mode: fim ? "fim" : "chat",
+      fim,
+      ...(fim
+        ? {
+            base: address.trim(),
+            addressMode: "base",
+            modelsUrl: fimUrls.modelsUrl,
+          }
+        : {}),
+    };
 }
 let conflicts;
 async function activate(context) {
@@ -133,6 +164,8 @@ async function activate(context) {
   const { randomUUID } = require("node:crypto");
   const { measurements, listModels } = require("./services");
   const metrics = measurements();
+  const recent = recentCompletions();
+  let provider;
   const { learn, snippets } = require("./adapt");
   const learning = learn(globalState);
   const acceptance = new Map();
@@ -187,7 +220,9 @@ async function activate(context) {
         ? "暂停"
         : failure
           ? "请求失败"
-          : profile.name.slice(0, 17) +
+          : (isFim(profile) ? "FIM" : "Chat") +
+            " · " +
+            profile.name.slice(0, 17) +
             (stat.last != null ? " · " + stat.last + " ms" : "");
     status.text =
       (running ? "$(sync~spin)" : failure ? "$(warning)" : "$(code)") +
@@ -195,7 +230,10 @@ async function activate(context) {
       title;
     status.tooltip = profile
       ? [
-          names[profile.protocol] + " · " + profile.model,
+          (isFim(profile) ? "FIM" : names[profile.protocol]) +
+            " · " +
+            profile.model,
+          ...metrics.compare(),
           "本次会话最近 " +
             stat.count +
             " 次 · 平均 " +
@@ -214,6 +252,8 @@ async function activate(context) {
     status.show();
   }
   function reset() {
+    provider?.cancel();
+    recent.clear();
     stopAhead();
     running?.abort();
     running = undefined;
@@ -447,7 +487,8 @@ async function activate(context) {
       state.profiles.map((p) => ({
         label: (p.id === state.active ? "$(check) " : "") + p.name,
         description: p.model,
-        detail: names[p.protocol] + " · " + new URL(p.url).host,
+        detail:
+          (isFim(p) ? "FIM" : names[p.protocol]) + " · " + new URL(p.url).host,
         id: p.id,
       })),
       { title: "切换连接", matchOnDescription: true },
@@ -544,7 +585,17 @@ async function activate(context) {
       ws.isTrusted &&
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
-    run: (ctx, ctrl) => run(profile, options(), ctx, ctrl),
+    run: async (ctx, ctrl) => {
+      if (!isFim(profile) || profile.protocol !== "chat")
+        return run(profile, options(), ctx, ctrl);
+      // Next edit predicts JSON, which requires an instruction-capable endpoint.
+      if (addressMode(profile) === "exact" && profile.fim !== "prefix")
+        throw Error("下一处编辑需要 Chat 端点，请切换 Chat 模式");
+      const chat = { ...profile, mode: "chat", fim: false };
+      if (addressMode(chat) !== "exact")
+        chat.url = require("./services").urls(chat).url;
+      return run(chat, options(), ctx, ctrl);
+    },
     auto: () => config().get("autoNext"),
     notify: (msg) => {
       failure = msg;
@@ -608,20 +659,30 @@ async function activate(context) {
       }
     }, 450);
   }
+  if (ws.onDidChangeTextDocument)
+    subscriptions.push(
+      ws.onDidChangeTextDocument(({ document }) => {
+        if (speculative?.doc === document && !speculative.texts.length)
+          stopAhead();
+      }),
+    );
   if (ws.onDidCloseTextDocument)
     subscriptions.push(
       ws.onDidCloseTextDocument((doc) => {
+        recent.close(doc);
         if (cache?.doc === doc) cache = undefined;
         if (speculative?.doc === doc) stopAhead();
       }),
     );
-  const provider = {
-    async provideInlineCompletionItems(doc, pos, ctx, token) {
+  provider = streamingProvider(
+    v,
+    subscriptions,
+    async (doc, pos, ctx, controller, emit) => {
       if (
         !profile ||
         paused ||
         !ws.isTrusted ||
-        token.isCancellationRequested ||
+        controller.signal.aborted ||
         ctx.selectedCompletionInfo
       )
         return [];
@@ -642,17 +703,29 @@ async function activate(context) {
       opt = tune(profile, opt, auto);
       const fast = !!opt.fast;
       running?.abort();
-      const controller = new AbortController(),
-        p = profile;
+      const p = profile;
       running = controller;
-      const sub = token.onCancellationRequested(() => controller.abort());
+
       const stale = () =>
         controller.signal.aborted ||
-        token.isCancellationRequested ||
         doc.version !== version ||
         doc.isClosed ||
         p !== profile;
       try {
+        const key = recent.key(doc, fast, prefix, suffix);
+        const hit = recent.get(key);
+        if (hit)
+          cache = {
+            ...hit,
+            doc,
+            version,
+            offset,
+            prefix,
+            suffix,
+            fast,
+            language: doc.languageId,
+            time: Date.now(),
+          };
         const cached = smart.reuse(
           cache?.fast === fast ? cache : undefined,
           doc,
@@ -702,7 +775,12 @@ async function activate(context) {
         )
           return [];
         if (!texts || (!auto && texts.length < count && !cache?.expanded)) {
-          if (auto) await new Promise((r) => setTimeout(r, opt.delay));
+          if (auto)
+            await require("node:timers/promises").setTimeout(
+              opt.delay,
+              undefined,
+              { signal: controller.signal },
+            );
           if (stale()) return [];
           if (match && speculative === ahead && ahead.texts.length) {
             texts = ahead.texts;
@@ -723,7 +801,7 @@ async function activate(context) {
             failure = "";
             render();
             const input = { language: doc.languageId, prefix, suffix };
-            if (!p.fim) {
+            if (!isFim(p)) {
               if (opt.crossFile) {
                 const related = snippets(
                   doc,
@@ -762,7 +840,16 @@ async function activate(context) {
                   once: true,
                 });
                 try {
-                  return await run(p, { ...opt, variant }, input, child);
+                  return await run(
+                    p,
+                    {
+                      ...opt,
+                      variant,
+                      onPartial: variant === 0 && opt.stream ? emit : undefined,
+                    },
+                    input,
+                    child,
+                  );
                 } finally {
                   controller.signal.removeEventListener("abort", cancel);
                 }
@@ -793,6 +880,7 @@ async function activate(context) {
           acceptance.set(feedback.id, feedback);
           void learning.shown(feedback.language, feedback.group);
         }
+        recent.put(key, { doc, texts, feedback, expanded: cache?.expanded });
         return texts.map((text) => {
           const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
           if (feedback)
@@ -804,18 +892,17 @@ async function activate(context) {
           return item;
         });
       } catch (e) {
-        if (!token.isCancellationRequested && running === controller)
+        if (!controller.signal.aborted && running === controller)
           failure = e.message;
         return [];
       } finally {
-        sub.dispose();
         if (running === controller) {
           running = undefined;
           render();
         }
       }
     },
-  };
+  );
   subscriptions.push(
     v.languages.registerInlineCompletionItemProvider(
       ["file", "untitled", "vscode-remote"].map((scheme) => ({ scheme })),

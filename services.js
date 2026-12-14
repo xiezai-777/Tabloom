@@ -2,6 +2,7 @@
 const { endpoint, build, httpFailure, networkFailure } = require("./api");
 const { measure } = require("./latency");
 const { randomUUID } = require("node:crypto");
+const { addressMode, modeOf, isFim } = require("./modes");
 const routes = {
   ollama: "/api/generate",
   responses: "/responses",
@@ -9,7 +10,9 @@ const routes = {
   chat: "/chat/completions",
 };
 function urls(input) {
-  const { protocol, base, mode, modelsPath } = input;
+  const { protocol, base, modelsPath } = input;
+  const mode = addressMode(input);
+  const fim = isFim(input);
   if (!Object.hasOwn(routes, protocol)) throw Error("未知协议");
   let u;
   try {
@@ -27,8 +30,14 @@ function urls(input) {
     u.pathname =
       path.replace(/\/(?:api(?:\/generate)?|v1)$/, "") + "/api/generate";
   } else if (mode !== "exact") {
-    path = path.replace(/\/(?:responses|chat\/completions|messages)$/, "");
-    u.pathname = (path || "/v1") + routes[protocol];
+    path = path.replace(
+      /\/(?:responses|chat\/completions|completions|messages)$/,
+      "",
+    );
+    if (!fim) path = path.replace(/\/fim$/, "");
+    const route =
+      fim && input.fim !== "prefix" ? "/completions" : routes[protocol];
+    u.pathname = (path || "/v1") + route;
   }
   const list = new URL(u);
   if (modelsPath) {
@@ -41,17 +50,27 @@ function urls(input) {
     list.pathname =
       u.pathname
         .replace(/\/+$/, "")
-        .replace(/\/(?:responses|chat\/completions|messages)$/, "") + "/models";
+        .replace(
+          /\/(?:responses|chat\/completions|(?:fim\/)?completions|messages)$/,
+          "",
+        ) + "/models";
   return { url: u.href, modelsUrl: list.href };
 }
 function profileOf(data, prev) {
+  if (data.protocol === "chat" && data.mode == null && data.fim == null)
+    data = { ...data, mode: prev ? modeOf(prev) : "fim" };
   const { url, modelsUrl } = urls(data);
   const auth = data.auth;
   if (!["Bearer", "x-api-key", "无认证"].includes(auth))
     throw Error("请检查认证方式");
   const same =
     prev &&
-    prev.url === url &&
+    (prev.url === url ||
+      (prev.base &&
+        new URL(prev.base).href === new URL(data.base).href &&
+        addressMode(prev) === "base" &&
+        addressMode(data) === "base" &&
+        new URL(prev.url).origin === new URL(url).origin)) &&
     prev.auth === auth &&
     prev.protocol === data.protocol;
   const key =
@@ -71,18 +90,19 @@ function profileOf(data, prev) {
     model,
     protocol: data.protocol,
     base: data.base.trim(),
-    mode: data.mode,
+    mode: modeOf(data),
+    addressMode: addressMode(data),
     modelsPath: data.modelsPath || "",
     url,
     modelsUrl,
     auth,
     key,
-    fim: !!data.fim,
+    fim: isFim(data) && (data.fim === "prefix" ? "prefix" : true),
     compat: !!data.compat,
   };
 }
 function publicInfo(p) {
-  const { id, protocol, auth, name, model, fim, compat, mode, modelsPath } = p;
+  const { id, protocol, auth, name, model, fim, compat, modelsPath } = p;
   const base = new URL(p.base || p.url);
   base.search = "";
   base.hash = "";
@@ -94,7 +114,8 @@ function publicInfo(p) {
     model,
     fim,
     compat,
-    mode: mode || "exact",
+    mode: modeOf(p),
+    addressMode: addressMode(p),
     modelsPath,
     base: base.href,
     fast: !!p.fast,
@@ -176,8 +197,19 @@ function stats(rows = []) {
 }
 function measurements() {
   const store = new Map();
+  const blank = () => ({ count: 0, ok: 0, first: 0, total: 0 });
+  const totals = { fim: blank(), chat: blank() };
   const key = (p) =>
-    JSON.stringify([p.id, p.protocol, p.url, p.model, p.fast, p.fastModel]);
+    JSON.stringify([
+      p.id,
+      p.protocol,
+      p.url,
+      p.model,
+      p.fast,
+      p.fastModel,
+      modeOf(p),
+      p.fim,
+    ]);
   return {
     get: (p) => ({
       ...stats(store.get(key(p))),
@@ -185,9 +217,35 @@ function measurements() {
       failure: (store.get(key(p)) || []).findLast((r) => r.error),
       series: (store.get(key(p)) || []).filter((r) => r.ok).map((r) => r.ms),
     }),
-    clear: () => store.clear(),
+    compare: () =>
+      Object.entries(totals).map(([mode, s]) => {
+        const mean = (sum) => (s.ok ? Math.round(sum / s.ok) : "—");
+        return (
+          (mode === "fim" ? "FIM" : "Chat") +
+          " · " +
+          s.count +
+          " 次 · 首字 " +
+          mean(s.first) +
+          " ms · 平均耗时 " +
+          mean(s.total) +
+          " ms"
+        );
+      }),
+    clear: () => {
+      store.clear();
+      totals.fim = blank();
+      totals.chat = blank();
+    },
     async run(p, opt, ctx, ctrl) {
       return measure(p, opt, ctx, ctrl, (row) => {
+        if (ctx.task === "next-edit") return;
+        const summary = totals[modeOf(p)];
+        summary.count++;
+        if (row.ok) {
+          summary.ok++;
+          summary.first += row.first;
+          summary.total += row.ms;
+        }
         const k = key(p);
         store.set(k, [...(store.get(k) || []).slice(-49), row]);
       });
