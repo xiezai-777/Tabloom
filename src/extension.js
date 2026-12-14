@@ -185,8 +185,7 @@ async function activate(context) {
   let panel,resetNext;
   const {randomUUID}=require("node:crypto"),{listModels}=require("./services");
   let running; const {snippets}=require("./adapt");
-  let cache,speculative;
-  const recent = recentCompletions();
+  const memory=require("./cache").completionCache(v,subscriptions,conn,excluded,run);
   const learning = learn(globalState);
   const acceptance = new Map();
   const forget = async () => {
@@ -298,11 +297,11 @@ async function activate(context) {
   function reset() {
     triggers.clear();
     provider?.cancel();
-    recent.clear();
-    stopAhead();
+    memory.recent.clear();
+    memory.stopAhead();
     running?.abort();
     running = undefined;
-    cache = undefined;
+    memory.cache = undefined;
     failure = "";
     resetNext?.();
     render();
@@ -405,7 +404,7 @@ async function activate(context) {
     panel,
     {
       dispose: () => {
-        stopAhead();
+        memory.stopAhead();
         running?.abort();
         resetNext?.();
       },
@@ -602,82 +601,6 @@ async function activate(context) {
       render();
     },
   });
-  function stopAhead() {
-    if (!speculative) return;
-    clearTimeout(speculative.timer);
-    speculative.ctrl.abort();
-    speculative = undefined;
-  }
-  function prefetch(entry, p, opt, input) {
-    if (
-      !opt.prefetch ||
-      !opt.auto ||
-      opt.commentMode ||
-      !entry.texts[0] ||
-      (opt.diagnostics && input.diagnostics?.length)
-    )
-      return;
-    stopAhead();
-    const tail = entry.texts[0].replace(
-      /\n/g,
-      entry.doc.eol === 2 ? "\r\n" : "\n",
-    );
-    const target = (speculative = {
-      ...entry,
-      feedback: undefined,
-      ctrl: new AbortController(),
-      texts: [],
-      offset: entry.offset + tail.length,
-      prefix: (entry.prefix + tail).slice(-opt.prefix),
-    });
-    target.timer = setTimeout(async () => {
-      if (
-        target !== speculative ||
-        entry.doc.isClosed ||
-        excluded(entry.doc, opt) ||
-        entry.doc.version !== entry.version ||
-        w.activeTextEditor?.document !== entry.doc ||
-        (w.activeTextEditor.selection &&
-          entry.doc.offsetAt(w.activeTextEditor.selection.active) !==
-            entry.offset) ||
-        conn.profile !== p ||
-        conn.paused ||
-        !ws.isTrusted
-      )
-        return;
-      try {
-        if (
-          require("./cursor").cursorKind(target.prefix, entry.language) !==
-          "code"
-        )
-          return;
-        const result = await run(
-          p,
-          opt,
-          { ...input, prefix: target.prefix },
-          target.ctrl,
-        );
-        if (target === speculative && result) target.texts = [result];
-      } catch {
-        /* An unused speculative result should not interrupt editing. */
-      }
-    }, 450);
-  }
-  if (ws.onDidChangeTextDocument)
-    subscriptions.push(
-      ws.onDidChangeTextDocument(({ document }) => {
-        if (speculative?.doc === document && !speculative.texts.length)
-          stopAhead();
-      }),
-    );
-  if (ws.onDidCloseTextDocument)
-    subscriptions.push(
-      ws.onDidCloseTextDocument((doc) => {
-        recent.close(doc);
-        if (cache?.doc === doc) cache = undefined;
-        if (speculative?.doc === doc) stopAhead();
-      }),
-    );
   const smart = require("./smart");
   function eligible(doc, auto = true) {
     const reason = !conn.profile
@@ -754,10 +677,10 @@ async function activate(context) {
         doc.isClosed ||
         p !== conn.profile;
       try {
-        const key = kind + recent.key(doc, fast, prefix, suffix);
-        const hit = recent.get(key);
+        const key = kind + memory.recent.key(doc, fast, prefix, suffix);
+        const hit = memory.recent.get(key);
         if (hit)
-          cache = {
+          memory.cache = {
             kind,
             ...hit,
             doc,
@@ -770,7 +693,7 @@ async function activate(context) {
             time: Date.now(),
           };
         const cached = smart.reuse(
-          cache?.fast === fast && cache.kind === kind ? cache : undefined,
+          memory.cache?.fast === fast && memory.cache.kind === kind ? memory.cache : undefined,
           doc,
           version,
           offset,
@@ -780,8 +703,8 @@ async function activate(context) {
           opt.incremental,
         );
         let texts = cached,
-          feedback = cached ? cache.feedback : undefined;
-        const ahead = speculative;
+          feedback = cached ? memory.cache.feedback : undefined;
+        const ahead = memory.speculative;
         const match =
           ahead &&
           ahead.kind === kind &&
@@ -792,12 +715,12 @@ async function activate(context) {
           ahead.suffix === suffix &&
           ahead.language === doc.languageId &&
           Date.now() - ahead.time < 15000;
-        if (!cached && !match) stopAhead();
+        if (!cached && !match) memory.stopAhead();
         if (match && ahead.texts.length) {
           texts = ahead.texts;
           feedback = undefined;
-          stopAhead();
-          cache = {
+          memory.stopAhead();
+          memory.cache = {
             kind,
             fast,
             doc,
@@ -824,7 +747,7 @@ async function activate(context) {
             return [];
           }
         }
-        if (!texts || (!auto && texts.length < count && !cache?.expanded)) {
+        if (!texts || (!auto && texts.length < count && !memory.cache?.expanded)) {
           if (auto)
             await require("node:timers/promises").setTimeout(
               Math.max(0, opt.delay - (timing.elapsed || 0)),
@@ -832,10 +755,10 @@ async function activate(context) {
               { signal: controller.signal },
             );
           if (stale()) return [];
-          if (match && speculative === ahead && ahead.texts.length) {
+          if (match && memory.speculative === ahead && ahead.texts.length) {
             texts = ahead.texts;
-            stopAhead();
-            cache = {
+            memory.stopAhead();
+            memory.cache = {
               kind,
               fast,
               doc,
@@ -848,7 +771,7 @@ async function activate(context) {
               time: Date.now(),
             };
           } else {
-            stopAhead();
+            memory.stopAhead();
             failure = "";
             render();
             triggers.log((auto ? "自动" : "手动") + "请求 · " + doc.languageId);
@@ -910,7 +833,7 @@ async function activate(context) {
               },
             );
             if (stale() || !texts.length) return [];
-            cache = {
+            memory.cache = {
               kind,
               fast,
               doc,
@@ -924,7 +847,7 @@ async function activate(context) {
               time: Date.now(),
               expanded: !auto,
             };
-            if (auto) prefetch(cache, p, opt, input);
+            if (auto) memory.prefetch(memory.cache, p, opt, input);
           }
         }
         if (stale() || !texts?.length) return [];
@@ -936,7 +859,7 @@ async function activate(context) {
           acceptance.set(feedback.id, feedback);
           void learning.shown(feedback.language, feedback.group);
         }
-        recent.put(key, { doc, texts, feedback, expanded: cache?.expanded });
+        memory.recent.put(key, { doc, texts, feedback, expanded: memory.cache?.expanded });
         return texts.map((text) => {
           const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
           if (feedback)
