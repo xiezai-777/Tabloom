@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { readJSON } = require("./response");
 const { endpoint, build, httpFailure, networkFailure } = require("./api");
 const { measure } = require("./latency");
@@ -20,17 +21,19 @@ function urls(input) {
   const { protocol, base, modelsPath } = input;
   const mode = addressMode(input);
   const fim = isFim(input);
-  if (!Object.hasOwn(routes, protocol)) throw Error("未知协议");
+  if (!Object.hasOwn(routes, protocol)) throw Error(tr("未知协议"));
   let u;
   try {
     u = new URL(base.trim());
   } catch {
-    throw Error("请填写完整地址");
+    throw Error(tr("请填写完整地址"));
   }
   endpoint(u.href, protocol);
   if (u.search)
     throw Error(
-      "为避免泄露密钥，面板地址不接受查询参数。带参数的旧连接可用快速配置。",
+      tr(
+        "为避免泄露密钥，面板地址不接受查询参数。带参数的旧连接可用快速配置。",
+      ),
     );
   let path = u.pathname.replace(/\/+$/, "");
   if (protocol === "ollama" && mode !== "exact") {
@@ -55,7 +58,7 @@ function urls(input) {
   const list = new URL(u);
   if (modelsPath) {
     if (!/^\/(?!\/)[a-zA-Z0-9_.~%/-]+$/.test(modelsPath))
-      throw Error("请填写以 / 开头的同站模型路径");
+      throw Error(tr("请填写以 / 开头的同站模型路径"));
     list.pathname = modelsPath;
   } else if (
     fim &&
@@ -77,10 +80,11 @@ function urls(input) {
 }
 // Repair only previously generated URLs, without rewriting SecretStorage on activation.
 function restoreProfile(p) {
-  if(p.url?.startsWith(deepSeekOrigin + "/")){
-    const migrate=id=>id==="deepseek-chat"?"deepseek-flash":id;
-    if(p.model==="deepseek-chat")p={...p,model:migrate(p.model)};
-    if(p.fastModel==="deepseek-chat")p={...p,fastModel:migrate(p.fastModel)};
+  if (p.url?.startsWith(deepSeekOrigin + "/")) {
+    const migrate = (id) => (id === "deepseek-chat" ? "deepseek-flash" : id);
+    if (p.model === "deepseek-chat") p = { ...p, model: migrate(p.model) };
+    if (p.fastModel === "deepseek-chat")
+      p = { ...p, fastModel: migrate(p.fastModel) };
   }
   const url = deepSeekFimUrl(p);
   if (
@@ -105,7 +109,7 @@ function nextEditProfile(p) {
   if (url) return { ...chat, url };
   if (addressMode(p) === "exact") {
     if (p.fim !== "prefix")
-      throw Error("下一处编辑需要 Chat 端点，请切换 Chat 模式");
+      throw Error(tr("下一处编辑需要 Chat 端点，请切换 Chat 模式"));
   } else chat.url = urls(chat).url;
   return chat;
 }
@@ -116,7 +120,7 @@ function profileOf(data, prev) {
   const { url, modelsUrl } = urls(data);
   const auth = data.auth;
   if (!["Bearer", "x-api-key", "无认证"].includes(auth))
-    throw Error("请检查认证方式");
+    throw Error(tr("请检查认证方式"));
   const same =
     prev &&
     new URL(prev.url).origin === new URL(url).origin &&
@@ -125,12 +129,12 @@ function profileOf(data, prev) {
   const key =
     auth === "无认证" ? "" : data.key?.trim() || (same ? prev.key : "");
   if (!key && auth !== "无认证")
-    throw Error("请填写 API Key，跨源或变更协议、认证后需重新输入");
-  if (/[\r\n]/.test(key)) throw Error("密钥包含换行");
+    throw Error(tr("请填写 API Key，跨源或变更协议、认证后需重新输入"));
+  if (/[\r\n]/.test(key)) throw Error(tr("密钥包含换行"));
   const model = data.model?.trim() || "";
   const fastModel = data.fastModel?.trim() || "";
   if (fastModel.length > 512 || /[\r\n]/.test(fastModel))
-    throw Error("请检查快速模型 ID");
+    throw Error(tr("请检查快速模型 ID"));
   return {
     fast: !!data.fast,
     fastModel,
@@ -190,7 +194,7 @@ function modelEndpoint(p) {
 async function listModels(p, signal, timeout = 30) {
   const url = new URL(modelEndpoint(p));
   if (url.origin !== new URL(p.url).origin)
-    throw Error("模型地址必须与补全地址同源");
+    throw Error(tr("模型地址必须与补全地址同源"));
   const headers = build(p, {}, {}).headers;
   headers.accept = "application/json";
   delete headers["content-type"];
@@ -207,13 +211,13 @@ async function listModels(p, signal, timeout = 30) {
       });
       if (!r.ok) {
         await r.body?.cancel();
-        throw Error("模型列表 " + httpFailure(r.status).message);
+        throw Error(tr("模型列表 ") + httpFailure(r.status).message);
       }
       const json = await readJSON(r, budget),
         rows = Array.isArray(json)
           ? json
           : json?.data?.models || json?.data || json?.models;
-      if (!Array.isArray(rows)) throw Error("未识别模型列表格式");
+      if (!Array.isArray(rows)) throw Error(tr("未识别模型列表格式"));
       for (const row of rows) {
         const id =
           typeof row === "string" ? row : row?.id || row?.name || row?.model;
@@ -235,12 +239,13 @@ async function listModels(p, signal, timeout = 30) {
     }
   } catch (e) {
     signal?.throwIfAborted();
-    if (combined.aborted) throw Error("列表请求已取消或超时");
+    if (combined.aborted) throw Error(tr("列表请求已取消或超时"));
     if (e instanceof TypeError) throw networkFailure(e);
-    if (e instanceof SyntaxError) throw Error("无法连接或模型列表格式不兼容");
+    if (e instanceof SyntaxError)
+      throw Error(tr("无法连接或模型列表格式不兼容"));
     throw e;
   }
-  if (!ids.size) throw Error("未返回可用模型");
+  if (!ids.size) throw Error(tr("未返回可用模型"));
   return [...ids].sort();
 }
 function stats(rows = []) {
@@ -286,9 +291,9 @@ function measurements() {
           (mode === "fim" ? "FIM" : "Chat") +
           " · " +
           s.count +
-          " 次 · 首字 " +
+          tr(" 次 · 首字 ") +
           mean(s.first) +
-          " ms · 平均耗时 " +
+          tr(" ms · 平均耗时 ") +
           mean(s.total) +
           " ms"
         );
@@ -324,27 +329,53 @@ function parseEdit(raw, ctx) {
         .replace(/\s*\x60{3}$/, ""),
     );
   } catch {
-    throw Error("模型没有返回有效编辑 JSON");
+    throw Error(tr("模型没有返回有效编辑 JSON"));
   }
   if (!edit || (typeof edit === "object" && !Object.keys(edit).length)) return;
   function invalid() {
-    const error=Error("建议与原文不匹配，已忽略");
-    error.code="STALE_EDIT";
+    const error = Error(tr("建议与原文不匹配，已忽略"));
+    error.code = "STALE_EDIT";
     throw error;
   }
-  if(!Number.isInteger(edit.line)||typeof edit.before!=="string"||typeof edit.after!=="string") invalid();
-  const normalize=s=>s.replace(/\r\n/g,"\n");
-  const anchor=normalize(edit.before), replacement=normalize(edit.after);
-  if([anchor,replacement].some(s=>s.length>4000||/[\r\0]/.test(s)||s.split("\n").length>12||s.split("\n").some(line=>line.length>2000))) invalid();
-  const lines=anchor.split("\n");
-  const rows=lines.map((_,i)=>ctx.lines.find(r=>r.line===edit.line+i));
-  if(rows.some(r=>!r))invalid();
-  const before=rows.map(r=>r.text).join("\n");
-  const start=before.indexOf(anchor);
-  if(before!==anchor && (lines.length>1 || replacement.includes("\n") || !anchor.trim() || start<0 || before.lastIndexOf(anchor)!==start)) invalid();
-  const after=before.slice(0,start)+replacement+before.slice(start+anchor.length);
-  if(before===after)return;
-  return {line:edit.line,before,after};
+  if (
+    !Number.isInteger(edit.line) ||
+    typeof edit.before !== "string" ||
+    typeof edit.after !== "string"
+  )
+    invalid();
+  const normalize = (s) => s.replace(/\r\n/g, "\n");
+  const anchor = normalize(edit.before),
+    replacement = normalize(edit.after);
+  if (
+    [anchor, replacement].some(
+      (s) =>
+        s.length > 4000 ||
+        /[\r\0]/.test(s) ||
+        s.split("\n").length > 12 ||
+        s.split("\n").some((line) => line.length > 2000),
+    )
+  )
+    invalid();
+  const lines = anchor.split("\n");
+  const rows = lines.map((_, i) =>
+    ctx.lines.find((r) => r.line === edit.line + i),
+  );
+  if (rows.some((r) => !r)) invalid();
+  const before = rows.map((r) => r.text).join("\n");
+  const start = before.indexOf(anchor);
+  if (
+    before !== anchor &&
+    (lines.length > 1 ||
+      replacement.includes("\n") ||
+      !anchor.trim() ||
+      start < 0 ||
+      before.lastIndexOf(anchor) !== start)
+  )
+    invalid();
+  const after =
+    before.slice(0, start) + replacement + before.slice(start + anchor.length);
+  if (before === after) return;
+  return { line: edit.line, before, after };
 }
 module.exports = {
   restoreProfile,

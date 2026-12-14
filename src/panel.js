@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const v = require("vscode");
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -36,7 +37,7 @@ function dashboard(api) {
     }
     page = v.window.createWebviewPanel(
       "tabloom.dashboard",
-      "Tabloom · 补全设置",
+      tr("Tabloom · 补全设置"),
       v.ViewColumn.Active,
       {
         enableScripts: true,
@@ -73,12 +74,12 @@ function dashboard(api) {
             return;
           case "forget":
             await api.forget();
-            return send("notice", { text: "已重置" });
+            return send("notice", { text: tr("已重置") });
           case "ready":
             return update("init");
           case "prefs":
             await api.prefs(msg.data);
-            return send("notice", { text: "已保存" });
+            return send("notice", { text: tr("已保存") });
           case "cancel":
             pending = undefined;
             return fetching?.abort();
@@ -119,7 +120,7 @@ function dashboard(api) {
             return;
           case "models":
           case "save": {
-            if (msg.id && !old) throw Error("连接已变化，请刷新面板");
+            if (msg.id && !old) throw Error(tr("连接已变化，请刷新面板"));
             const request = pending;
             pending = undefined;
             const p = profileOf(msg.data, old);
@@ -171,7 +172,7 @@ function dashboard(api) {
               if (!ctrl.signal.aborted) send("models", { ids });
               return;
             }
-            if (!p.model) throw Error("请填写模型 ID");
+            if (!p.model) throw Error(tr("请填写模型 ID"));
             if ((!old || target(old) !== destination) && !approved)
               return confirm();
             if (await api.save(p, true)) update("init");
@@ -184,10 +185,20 @@ function dashboard(api) {
         send("error", { text: e.message, source: msg.type });
       }
     });
-    page.webview.html = read("panel.html").replace("{{VERSION}}", require("../package.json").version)
+    const { renderHtml, webMessages } = require("./locale");
+    page.webview.html = renderHtml(
+      read("panel.html").replace(
+        "{{VERSION}}",
+        require("../package.json").version,
+      ),
+    )
       .replaceAll("NONCE", nonce)
       .replace("/*STYLE*/", () => read("panel.css"))
-      .replace("/*SCRIPT*/", () => read("panel.js"));
+      .replace("/*SCRIPT*/", () =>
+        read("panel.js").replace("/*LOCALE*/{}", () =>
+          JSON.stringify(webMessages()).replaceAll("<", "\\u003c"),
+        ),
+      );
   }
   return { open, update, dispose: () => page?.dispose() };
 }

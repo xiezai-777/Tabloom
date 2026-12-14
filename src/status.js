@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { isFim } = require("./modes");
 const { latencyColor } = require("./visual");
 function statusView(v, subscriptions, conn, metrics, effects, names) {
@@ -29,11 +30,11 @@ function statusView(v, subscriptions, conn, metrics, effects, names) {
   function render() {
     const stat = conn.profile && metrics.get(conn.profile);
     const title = !conn.profile
-      ? "配置"
+      ? tr("配置")
       : conn.paused
-        ? "暂停"
+        ? tr("暂停")
         : failure
-          ? "请求失败"
+          ? tr("请求失败")
           : (isFim(conn.profile) ? "FIM" : "Chat") +
             " · " +
             conn.profile.name.slice(0, 17) +
@@ -56,21 +57,21 @@ function statusView(v, subscriptions, conn, metrics, effects, names) {
             " · " +
             conn.profile.model,
           ...metrics.compare(),
-          "本次会话最近 " +
+          tr("本次会话最近 ") +
             stat.count +
-            " 次 · 平均 " +
+            tr(" 次 · 平均 ") +
             (stat.avg ?? "—") +
             " ms · P95 " +
             (stat.p95 ?? "—") +
             " ms",
           stat.recent?.model && stat.recent.model !== conn.profile.model
-            ? "最近使用 " + stat.recent.model
+            ? tr("最近使用 ") + stat.recent.model
             : "",
           failure,
         ]
           .filter(Boolean)
           .join("\n")
-      : "点击配置连接";
+      : tr("点击配置连接");
     status.show();
     if (effects.enabled && !conn.paused && !failure && stat?.last != null) {
       latency.text = String(stat.last).padStart(5, "\u2007") + " ms";
@@ -79,7 +80,11 @@ function statusView(v, subscriptions, conn, metrics, effects, names) {
       latency.tooltip =
         stat.last +
         " ms · " +
-        (stat.last > 1500 ? "较慢" : stat.last >= 800 ? "中等" : "较快") +
+        (stat.last > 1500
+          ? tr("较慢")
+          : stat.last >= 800
+            ? tr("中等")
+            : tr("较快")) +
         "\n" +
         status.tooltip;
       latency.show();

@@ -1,4 +1,6 @@
 "use strict";
+const messagesByLocale=/*LOCALE*/{};
+const tr=message=>messagesByLocale[message]??message;
 const vscode = acquireVsCodeApi(),
   $ = (id) => document.getElementById(id);
 let profiles = [],
@@ -122,7 +124,7 @@ $("restore").onclick = () => {
 };
 $("example").onclick = () => {
   $("systemPrompt").value =
-    "使用项目已有的 Java 版本和 API。优先复用当前类中的字段、方法和常量。避免引入新依赖，不确定时不要猜测方法名。必要的注释使用简体中文。";
+    tr("使用项目已有的 Java 版本和 API。优先复用当前类中的字段、方法和常量。避免引入新依赖，不确定时不要猜测方法名。必要的注释使用简体中文。");
   counter();
 };
 function plot(values) {
@@ -184,37 +186,37 @@ function plot(values) {
   c.arc(...pts.at(-1), 6, 0, 2 * Math.PI);
   c.fill();
   canvas.title =
-    "最近 " + values.length + " 次非空响应 · " + min + "–" + max + " ms";
+    tr("最近 ") + values.length + tr(" 次非空响应 · ") + min + "–" + max + " ms";
 }
 let speedId = "";
 function timing(row) {
   const ms = (t) => (t == null ? "—" : t + " ms");
   return (
-    "响应头 " +
+    tr("响应头 ") +
     ms(row.headers) +
-    " · 首字 " +
+    tr(" · 首字 ") +
     ms(row.first) +
-    " · 总计 " +
+    tr(" · 总计 ") +
     ms(row.ms)
   );
 }
 function speedUI(item) {
   $("speed").disabled = !speedId && (dirty || !item || testing);
-  $("speed").textContent = speedId ? "停止测速" : "模型测速";
+  $("speed").textContent = speedId ? tr("停止测速") : tr("模型测速");
   const target = (item?.fast && item.fastModel) || item?.model;
   $("speedTarget").textContent = dirty
-    ? "保存后测速"
+    ? tr("保存后测速")
     : target
-      ? target + " · 最多 3 次请求"
+      ? target + tr(" · 最多 3 次请求")
       : "";
 }
 function render() {
   const item = profiles.find((p) => p.id === id);
   $("count").textContent = profiles.length;
   $("current").textContent = dirty
-    ? "未保存"
+    ? tr("未保存")
     : item && id === active
-      ? "当前使用"
+      ? tr("当前使用")
       : "";
   $("current").classList.toggle("draft", dirty);
   $("profiles").replaceChildren();
@@ -237,7 +239,7 @@ function render() {
     if (p.id === active) {
       const dot = el("span", "");
       dot.className = "dot";
-      dot.title = "当前使用";
+      dot.title = tr("当前使用");
       btn.append(dot);
     }
     btn.onclick = () => {
@@ -250,7 +252,7 @@ function render() {
   $("remove").hidden = $("test").hidden = !item;
   $("use").hidden = !item || id === active || dirty;
   $("test").disabled = dirty || testing || !!speedId;
-  $("test").title = dirty ? "请先保存修改" : "调用模型，可能计费";
+  $("test").title = dirty ? tr("请先保存修改") : tr("调用模型，可能计费");
   $("stats").replaceChildren();
   document.querySelector(".metrics").hidden = !item;
   const s = item?.stats;
@@ -258,7 +260,7 @@ function render() {
   const problem = s?.failure;
   $("lastFailure").hidden = !problem;
   $("lastFailure").textContent = problem
-    ? "最近失败 · " +
+    ? tr("最近失败 · ") +
       problem.protocol +
       " · " +
       problem.model +
@@ -269,15 +271,15 @@ function render() {
     : "";
   $("subject").textContent = item
     ? item.fast && item.fastModel
-      ? "全部模型"
+      ? tr("全部模型")
       : item.model
     : "";
   plot(s?.series || []);
   for (const [label, value] of [
-    ["首字均值", s?.first],
-    ["平均耗时", s?.avg],
-    ["P95 耗时", s?.p95],
-    ["非空响应", s ? s.ok + " / " + s.count : null],
+    [tr("首字均值"), s?.first],
+    [tr("平均耗时"), s?.avg],
+    [tr("P95 耗时"), s?.p95],
+    [tr("非空响应"), s ? s.ok + " / " + s.count : null],
   ]) {
     const box = el("div", ""),
       num = el("strong", value ?? "—");
@@ -364,9 +366,9 @@ function edit(p) {
   $("mode").value = !p || p.mode === "fim" || p.fim ? "fim" : "chat";
   $("fim").value = p?.fim === "prefix" ? "prefix" : "standard";
   preset = undefined;
-  $("title").textContent = p ? "编辑连接" : "新建连接";
-  $("key").placeholder = p?.hasKey ? "留空沿用" : "输入 Key";
-  hint(p?.hasQuery ? "地址含参数，请用快速配置" : "");
+  $("title").textContent = p ? tr("编辑连接") : tr("新建连接");
+  $("key").placeholder = p?.hasKey ? tr("留空沿用") : tr("输入 Key");
+  hint(p?.hasQuery ? tr("地址含参数，请用快速配置") : "");
   sync();
   render();
   trustedTarget = p && !p.hasQuery ? target() : undefined;
@@ -400,8 +402,8 @@ function queue() {
     return;
   if (trustedTarget !== target()) {
     const saved = profiles.find((p) => p.id === id);
-    if (saved && sameOrigin(saved)) hint("地址已修改，保存后生效");
-    else hint("地址未确认，请先保存确认或手动刷新模型", !!saved);
+    if (saved && sameOrigin(saved)) hint(tr("地址已修改，保存后生效"));
+    else hint(tr("地址未确认，请先保存确认或手动刷新模型"), !!saved);
     return;
   }
   timer = setTimeout(() => fetchList(false), 500);
@@ -410,7 +412,7 @@ function fetchList(manual) {
   if (!manual && trustedTarget !== target()) return;
   cancel();
   $("fetch").disabled = true;
-  if (manual) hint("加载中…");
+  if (manual) hint(tr("加载中…"));
   vscode.postMessage({ type: "models", id, seq, manual, data: data() });
 }
 function hide() {
@@ -486,7 +488,7 @@ $("connection").oninput = (ev) => {
   speedUI();
   $("test").disabled = true;
   $("use").hidden = true;
-  $("current").textContent = "未保存";
+  $("current").textContent = tr("未保存");
   $("current").classList.add("draft");
   if (ev.target.id === "base" && $("key").value) {
     $("key").value = "";
@@ -510,10 +512,10 @@ $("connection").oninput = (ev) => {
     $("auth").value !== "无认证"
   ) {
     const reuse = canReuseKey();
-    $("key").placeholder = reuse ? "留空沿用" : "输入 Key";
+    $("key").placeholder = reuse ? tr("留空沿用") : tr("输入 Key");
     const saved = profiles.find((p) => p.id === id);
-    if (!reuse) hint("请重新输入密钥", !!saved && !sameOrigin(saved));
-    else if (target() !== trustedTarget) hint("地址已修改，保存后生效");
+    if (!reuse) hint(tr("请重新输入密钥"), !!saved && !sameOrigin(saved));
+    else if (target() !== trustedTarget) hint(tr("地址已修改，保存后生效"));
   }
 };
 $("fast").onchange = sync;
@@ -528,7 +530,7 @@ $("protocol").onchange = () => {
   $("auth").value =
     t === "messages" ? "x-api-key" : t === "ollama" ? "无认证" : "Bearer";
   $("key").value = "";
-  $("key").placeholder = "输入 Key";
+  $("key").placeholder = tr("输入 Key");
   $("model").value = "";
   $("fastModel").value = "";
   $("exact").checked = false;
@@ -555,7 +557,7 @@ for (const button of $("starters").querySelectorAll("button")) {
         $("exact").checked ||
         ($("base").value && $("base").value !== "http://127.0.0.1:11434"))
     ) {
-      hint("已有输入，请在协议中切换");
+      hint(tr("已有输入，请在协议中切换"));
       protocol.focus();
       return;
     }
@@ -596,7 +598,7 @@ $("remove").onclick = () => post("delete");
 $("speed").onclick = () => {
   if (speedId) return post("stopSpeed");
   speedId = id;
-  $("speedReport").textContent = "测速中 · 0 / 3";
+  $("speedReport").textContent = tr("测速中 · 0 / 3");
   render();
   post("speed");
 };
@@ -605,7 +607,7 @@ $("test").onclick = () => {
   testing = true;
   render();
   post("test");
-  notice("测试中…");
+  notice(tr("测试中…"));
 };
 $("forget").onclick = () => post("forget");
 const prefs = [];
@@ -644,7 +646,7 @@ function renderConflicts({ linked, found, status, others }) {
   $("copilotLink").disabled = !found && !linked;
   $("copilotStatus").textContent = status;
   $("otherProviders").hidden = !others.length;
-  $("otherProviders").textContent = "其他补全扩展：" + others.join("、");
+  $("otherProviders").textContent = tr("其他补全扩展：") + others.join("、");
 }
 let initialized = false;
 window.addEventListener("message", ({ data: m }) => {
@@ -654,12 +656,12 @@ window.addEventListener("message", ({ data: m }) => {
     const save = m.action === "save";
     hint("");
     $("addressDetail").textContent = save
-      ? "确认信任以下地址？补全会发送光标附近的代码，可能产生费用。\n补全　" +
+      ? tr("确认信任以下地址？补全会发送光标附近的代码，可能产生费用。\n补全　") +
         m.url +
-        "\n模型　" +
+        tr("\n模型　") +
         m.modelsUrl
-      : "确认向以下地址请求模型列表？\n" + m.modelsUrl;
-    $("approveAddress").textContent = save ? "确认保存并启用" : "确认刷新";
+      : tr("确认向以下地址请求模型列表？\n") + m.modelsUrl;
+    $("approveAddress").textContent = save ? tr("确认保存并启用") : tr("确认刷新");
     $("connectionActions").hidden = true;
     $("addressCheck").hidden = false;
     $("approveAddress").focus();
@@ -669,7 +671,7 @@ window.addEventListener("message", ({ data: m }) => {
     if (!speedId || m.id !== speedId) return;
     const box = $("speedReport");
     if (m.done != null) {
-      box.textContent = "测速中 · " + m.done + " / 3";
+      box.textContent = tr("测速中 · ") + m.done + " / 3";
       return;
     }
     speedId = "";
@@ -736,7 +738,7 @@ window.addEventListener("message", ({ data: m }) => {
   } else if (m.type === "error" && m.source === "models") {
     if (m.seq !== seq) return;
     $("fetch").disabled = false;
-    hint(m.text + "，可手填 ID", true);
+    hint(m.text + tr("，可手填 ID"), true);
   } else if (m.type === "notice" || m.type === "error")
     notice(m.text, m.type === "error");
 });

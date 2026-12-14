@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 
 const { isDeepStrictEqual: equal } = require("node:util");
 const key = "copilotControl.v1";
@@ -10,7 +11,7 @@ const providers = [
   ["Kilo Code", "kilocode.kilo-code"],
   ["Supermaven", "supermaven.supermaven"],
   ["CodeGeeX", "aminer.codegeex"],
-  ["通义灵码", "alibaba-cloud.tongyi-lingma"],
+  [tr("通义灵码"), "alibaba-cloud.tongyi-lingma"],
 ];
 const fields = ["enable", "nextEditSuggestions.enabled"];
 const enabled = (value) =>
@@ -48,14 +49,14 @@ function createConflicts(v, state, active, changed) {
       others,
       linked: choice === true,
       status: !found
-        ? "未检测到 Copilot"
+        ? tr("未检测到 Copilot")
         : !choice
-          ? "各自运行"
+          ? tr("各自运行")
           : !managed
-            ? "等待 Tabloom 启用"
+            ? tr("等待 Tabloom 启用")
             : conflicts()
-              ? "有其他设置覆盖"
-              : "Copilot 补全已暂停",
+              ? tr("有其他设置覆盖")
+              : tr("Copilot 补全已暂停"),
     };
   }
 
@@ -119,11 +120,13 @@ function createConflicts(v, state, active, changed) {
     )
       return;
     asked = prompting = true;
-    const yes = "启用联动",
-      no = "保持现状";
+    const yes = tr("启用联动"),
+      no = tr("保持现状");
     v.window
       .showInformationMessage(
-        "Tabloom 自动补全开启时，暂停 Copilot 的行内与下一处编辑建议？作用于用户设置，暂停 Tabloom 时恢复。聊天不受影响。",
+        tr(
+          "Tabloom 自动补全开启时，暂停 Copilot 的行内与下一处编辑建议？作用于用户设置，暂停 Tabloom 时恢复。聊天不受影响。",
+        ),
         yes,
         no,
       )
@@ -169,7 +172,9 @@ function createConflicts(v, state, active, changed) {
     }
   }
   function report(err) {
-    v.window.showErrorMessage("Tabloom · Copilot 设置更新失败：" + err.message);
+    v.window.showErrorMessage(
+      tr("Tabloom · Copilot 设置更新失败：") + err.message,
+    );
   }
   function schedule(fn) {
     const next = queue.then(fn);

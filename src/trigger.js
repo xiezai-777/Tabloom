@@ -1,10 +1,11 @@
 "use strict";
+const { tr } = require("./locale");
 
 // The editor can delay or omit automatic provider calls. Measure debounce
 // from the edit, and issue a single fallback only if no provider call arrived.
 function triggers(v, subscriptions, eligible, delay) {
   const w = v.window;
-  const output = w.createOutputChannel?.("Tabloom · 补全触发");
+  const output = w.createOutputChannel?.(tr("Tabloom · 补全触发"));
   if (output) subscriptions.push(output);
   const log = (message) =>
     output?.appendLine(new Date().toISOString() + " " + message);
@@ -29,18 +30,18 @@ function triggers(v, subscriptions, eligible, delay) {
       )
         return;
       if (!editor.selection.isEmpty || editor.selections?.length > 1)
-        return log("跳过：选区或多光标");
+        return log(tr("跳过：选区或多光标"));
       if (
         v.workspace
           .getConfiguration("editor", doc)
           .get("inlineSuggest.enabled") === false
       )
-        return log("跳过：编辑器已关闭行内建议");
+        return log(tr("跳过：编辑器已关闭行内建议"));
       entry.forcing = true;
       try {
         await v.commands.executeCommand("editor.action.inlineSuggest.trigger");
       } catch {
-        log("编辑器无法触发行内建议");
+        log(tr("编辑器无法触发行内建议"));
       } finally {
         if (pending === entry) clear();
       }

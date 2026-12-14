@@ -278,7 +278,7 @@ for (const scenario of [
       "module",
       "require",
       require("node:fs").readFileSync(require.resolve("../src/next"), "utf8"),
-    )(m, (id) => (id === "vscode" ? v : require("../src/services")));
+    )(m, (id) => (id === "vscode" ? v : id==="./locale"?require("../src/locale"):require("../src/services")));
     m.exports.installNext({
       auto: () => true,
       effects: {
@@ -351,7 +351,7 @@ test("next edit retries transient failures once, separates timeout and cancellat
     "module",
     "require",
     require("node:fs").readFileSync(require.resolve("../src/next"), "utf8"),
-  )(m, (id) => (id === "vscode" ? {} : require("../src/services")));
+  )(m, (id) => (id === "vscode" ? {} : require("../src/"+id)));
   const request = m.exports.requestEdit;
   let n = 0;
   assert.equal(

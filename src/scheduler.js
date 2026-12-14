@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { streamingProvider } = require("./inline");
 const { isFim } = require("./modes");
 const { tune } = require("./latency");
@@ -27,20 +28,20 @@ function scheduler(
   const smart = require("./smart");
   function eligible(doc, auto = true) {
     const reason = !conn.profile
-      ? "尚未配置连接"
+      ? tr("尚未配置连接")
       : conn.paused
-        ? "已暂停"
+        ? tr("已暂停")
         : !ws.isTrusted
-          ? "工作区未受信任"
+          ? tr("工作区未受信任")
           : auto && !config().get("auto")
-            ? "已关闭自动补全"
+            ? tr("已关闭自动补全")
             : doc.uri &&
                 !["file", "untitled", "vscode-remote"].includes(doc.uri.scheme)
-              ? "不支持此文档类型"
+              ? tr("不支持此文档类型")
               : excluded(doc, options())
-                ? "语言或文件已排除"
+                ? tr("语言或文件已排除")
                 : "";
-    if (reason) triggers.log("跳过：" + reason);
+    if (reason) triggers.log(tr("跳过：") + reason);
     return !reason;
   }
   const triggers = require("./trigger").triggers(
@@ -65,13 +66,13 @@ function scheduler(
         new v.Range(pos, doc.positionAt(offset + opt.suffix)),
       );
       if (!prefix.trim() && !suffix.trim()) {
-        triggers.log("跳过：光标附近为空");
+        triggers.log(tr("跳过：光标附近为空"));
         return [];
       }
       const kind = require("./cursor").cursorKind(prefix, doc.languageId);
       if (kind === "string" || (kind === "comment" && !opt.completeComments)) {
         triggers.log(
-          kind === "string" ? "跳过：字符串内" : "跳过：注释补全已关闭",
+          kind === "string" ? tr("跳过：字符串内") : tr("跳过：注释补全已关闭"),
         );
         return [];
       }
@@ -79,7 +80,7 @@ function scheduler(
       opt.commentMode =
         !opt.commentText && smart.commentAbove(prefix, doc.languageId);
       if (opt.commentMode && !opt.commentCode) {
-        triggers.log("跳过：注释生成代码已关闭");
+        triggers.log(tr("跳过：注释生成代码已关闭"));
         return [];
       }
       if (opt.commentText) {
@@ -168,7 +169,7 @@ function scheduler(
             timing.opened,
           );
           if (reason) {
-            triggers.log("跳过：" + reason);
+            triggers.log(tr("跳过：") + reason);
             return [];
           }
         }
@@ -202,7 +203,9 @@ function scheduler(
             memory.stopAhead();
             ui.failure = "";
             ui.render();
-            triggers.log((auto ? "自动" : "手动") + "请求 · " + doc.languageId);
+            triggers.log(
+              (auto ? tr("自动") : tr("手动")) + tr("请求 · ") + doc.languageId,
+            );
             const input = { language: doc.languageId, prefix, suffix };
             if (!isFim(p)) {
               if (opt.crossFile) {
@@ -227,8 +230,10 @@ function scheduler(
                 if (issues.length) input.diagnostics = issues;
               }
             }
-            if (opt.commentMode) {opt.maxLines = opt.commentLines;opt.maxTokens=opt.commentTokens;}
-            else if (opt.adaptive && auto && opt.maxLines > 1) {
+            if (opt.commentMode) {
+              opt.maxLines = opt.commentLines;
+              opt.maxTokens = opt.commentTokens;
+            } else if (opt.adaptive && auto && opt.maxLines > 1) {
               const choice = learning.choose(doc.languageId, opt.maxLines);
               feedback = { language: doc.languageId, group: choice.group };
               opt.maxLines = choice.maxLines;
@@ -298,7 +303,7 @@ function scheduler(
           if (feedback)
             item.command = {
               command: "tabloom.accepted",
-              title: "记录本地接受次数",
+              title: tr("记录本地接受次数"),
               arguments: [feedback.id],
             };
           return item;

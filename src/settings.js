@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 function settings(v, ws) {
   const config = () => ws.getConfiguration("tabloom");
   function options() {
@@ -26,7 +27,8 @@ function settings(v, ws) {
         "diagnostics",
         "prefetch",
         "candidates",
-        "commentLines","commentTokens",
+        "commentLines",
+        "commentTokens",
         "systemPrompt",
       ].map((k) => [k, c.get(k)]),
     );
@@ -59,9 +61,9 @@ function settings(v, ws) {
     for (const [k, value] of Object.entries(values)) {
       const prop = props["tabloom." + k];
       if (k === "systemPrompt" && value?.length > 4000)
-        throw Error("提示词最多 4000 字符");
+        throw Error(tr("提示词最多 4000 字符"));
       if (!prop || !["integer", "boolean", "string"].includes(prop.type))
-        throw Error("不支持此设置");
+        throw Error(tr("不支持此设置"));
       if (
         prop.type === "integer"
           ? !Number.isInteger(value) ||
@@ -70,7 +72,7 @@ function settings(v, ws) {
           : typeof value !== prop.type ||
             (prop.enum && !prop.enum.includes(value))
       )
-        throw Error("请检查设置 " + k);
+        throw Error(tr("请检查设置 ") + k);
     }
     for (const [k, value] of Object.entries(values))
       if (config().get(k) !== value)

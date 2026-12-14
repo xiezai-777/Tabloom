@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { isFim } = require("./modes");
 const { endpoint } = require("./api");
 const { randomUUID } = require("node:crypto");
@@ -29,7 +30,7 @@ function commandsFor(
         { id: "fim", label: "FIM · Completions" },
         ...Object.entries(names).map(([id, label]) => ({ id, label })),
       ],
-      { title: "1/5 · 选择补全协议" },
+      { title: tr("1/5 · 选择补全协议") },
     );
     if (!pick) return;
     const fim = pick.id === "fim";
@@ -37,15 +38,15 @@ function commandsFor(
     const input = (title, value, prompt, extra = {}) =>
       w.showInputBox({ title, value, prompt, ignoreFocusOut: true, ...extra });
     const address = await input(
-      "2/5 · 请求地址",
+      tr("2/5 · 请求地址"),
       old?.protocol === protocol && isFim(old) === fim
         ? old.url
         : protocol === "ollama"
           ? "http://127.0.0.1:11434"
           : "",
       fim
-        ? "填写 FIM 基础地址或 /completions 完整地址。"
-        : "完整 URL 或以 /v1 结尾的基础地址。请勿在 URL 中填写密钥。",
+        ? tr("填写 FIM 基础地址或 /completions 完整地址。")
+        : tr("完整 URL 或以 /v1 结尾的基础地址。请勿在 URL 中填写密钥。"),
       {
         validateInput: (s) => {
           try {
@@ -53,7 +54,7 @@ function commandsFor(
               require("./services").urls({ base: s, protocol, mode: "fim" });
             else endpoint(s, protocol);
           } catch {
-            return "请输入有效的 HTTPS 或本机 HTTP 地址";
+            return tr("请输入有效的 HTTPS 或本机 HTTP 地址");
           }
         },
       },
@@ -64,22 +65,23 @@ function commandsFor(
       require("./services").urls({ base: address, protocol, mode: "fim" });
     const url = fim ? fimUrls.url : endpoint(address, protocol);
     const model = await input(
-      "3/5 · 模型 ID",
+      tr("3/5 · 模型 ID"),
       old?.model || "",
-      "填写供应商提供的准确模型名称",
-      { validateInput: (s) => (s.trim() ? null : "请输入模型 ID") },
+      tr("填写供应商提供的准确模型名称"),
+      { validateInput: (s) => (s.trim() ? null : tr("请输入模型 ID")) },
     );
     if (!model) return;
-    const auth = await w.showQuickPick(
+    let auth = await w.showQuickPick(
       protocol === "ollama"
-        ? ["无认证", "Bearer", "x-api-key"]
+        ? [tr("无认证"), "Bearer", "x-api-key"]
         : protocol === "messages"
-          ? ["x-api-key", "Bearer", "无认证"]
-          : ["Bearer", "x-api-key", "无认证"],
-      { title: "4/5 · 认证方式" },
+          ? ["x-api-key", "Bearer", tr("无认证")]
+          : ["Bearer", "x-api-key", tr("无认证")],
+      { title: tr("4/5 · 认证方式") },
     );
     if (!auth) return;
     let key = "";
+    if (auth === tr("无认证")) auth = "无认证";
     if (auth !== "无认证") {
       const keep =
         old &&
@@ -91,26 +93,26 @@ function commandsFor(
         "5/5 · API Key",
         "",
         keep
-          ? "留空沿用此地址的密钥，或输入新密钥"
-          : "仅填密钥，不含 Bearer 前缀",
+          ? tr("留空沿用此地址的密钥，或输入新密钥")
+          : tr("仅填密钥，不含 Bearer 前缀"),
         {
           password: true,
-          validateInput: (s) => (keep || s.trim() ? null : "请输入密钥"),
+          validateInput: (s) => (keep || s.trim() ? null : tr("请输入密钥")),
         },
       );
       if (value === undefined) return;
       key = value.trim() || keep;
     }
     const ok = await w.showWarningMessage(
-      "启用 " + model.trim() + "？",
+      tr("启用 ") + model.trim() + tr("？"),
       {
         modal: true,
         detail:
-          "补全时会向 " +
+          tr("补全时会向 ") +
           url +
-          " 发送光标附近代码，可能产生费用。请确认地址可信。",
+          tr(" 发送光标附近代码，可能产生费用。请确认地址可信。"),
       },
-      "保存并启用",
+      tr("保存并启用"),
     );
     if (ok)
       return {
@@ -146,7 +148,7 @@ function commandsFor(
         },
         ctrl,
       );
-      if (!result) throw Error("没有收到建议，请检查模型或 token 预算");
+      if (!result) throw Error(tr("没有收到建议，请检查模型或 token 预算"));
       ui.failure = "";
       ui.render();
       w.showInformationMessage(
@@ -176,33 +178,33 @@ function commandsFor(
       excluded(doc, opt) ||
       !["file", "vscode-remote", "untitled"].includes(doc.uri.scheme)
     )
-      return w.showInformationMessage("请打开允许补全的代码文件");
+      return w.showInformationMessage(tr("请打开允许补全的代码文件"));
     const style = smart.projectStyle(v, doc, (d) => excluded(d, opt));
     const labels = {
-      indent: "缩进",
-      openBrace: "左花括号",
-      naming: "命名",
-      quotes: "引号",
-      semicolons: "分号",
+      indent: tr("缩进"),
+      openBrace: tr("左花括号"),
+      naming: tr("命名"),
+      quotes: tr("引号"),
+      semicolons: tr("分号"),
     };
     const text = {
-      tabs: "制表符",
-      "same line": "同行",
-      "next line": "另起一行",
-      single: "单引号",
-      double: "双引号",
-      use: "保留",
-      omit: "省略",
+      tabs: tr("制表符"),
+      "same line": tr("同行"),
+      "next line": tr("另起一行"),
+      single: tr("单引号"),
+      double: tr("双引号"),
+      use: tr("保留"),
+      omit: tr("省略"),
     };
     const result = Object.entries(style).map(
       ([k, x]) =>
-        labels[k] + "　" + (text[x] || x.replace(" spaces", " 个空格")),
+        labels[k] + "　" + (text[x] || x.replace(" spaces", tr(" 个空格"))),
     );
-    return w.showInformationMessage("项目风格 · " + doc.languageId, {
+    return w.showInformationMessage(tr("项目风格 · ") + doc.languageId, {
       modal: true,
       detail:
-        (result.join("\n") || "暂无足够样本") +
-        "\n\n仅在本机分析当前文件与已打开的同语言文件。",
+        (result.join("\n") || tr("暂无足够样本")) +
+        tr("\n\n仅在本机分析当前文件与已打开的同语言文件。"),
     });
   });
   register("panel", panel.open);
@@ -217,7 +219,7 @@ function commandsFor(
           (isFim(p) ? "FIM" : names[p.protocol]) + " · " + new URL(p.url).host,
         id: p.id,
       })),
-      { title: "切换连接", matchOnDescription: true },
+      { title: tr("切换连接"), matchOnDescription: true },
     );
     if (x) await select(x.id);
   });
@@ -230,14 +232,14 @@ function commandsFor(
     );
     if (conn.profile !== p) return;
     const id = await w.showQuickPick(ids, {
-      title: "选择 " + p.name + " 的模型",
+      title: tr("选择 ") + p.name + tr(" 的模型"),
     });
     if (id && conn.profile === p) await save({ ...p, model: id }, true);
   });
   register("trigger", async () => {
     if (!conn.profile) return panel.open();
     if (conn.paused)
-      return w.showInformationMessage("Tabloom 已暂停，请在状态栏恢复补全");
+      return w.showInformationMessage(tr("Tabloom 已暂停，请在状态栏恢复补全"));
     return commands.executeCommand("editor.action.inlineSuggest.trigger");
   });
   register("setup", async () => {
@@ -260,9 +262,9 @@ function commandsFor(
   register("clear", async () => {
     if (
       await w.showWarningMessage(
-        "删除所有连接及密钥？",
+        tr("删除所有连接及密钥？"),
         { modal: true },
-        "删除",
+        tr("删除"),
       )
     ) {
       await conn.clear();
@@ -278,19 +280,21 @@ function commandsFor(
     const item = await w.showQuickPick(
       [
         {
-          label: "$(dashboard) 供应商、模型和延迟统计",
+          label: tr("$(dashboard) 供应商、模型和延迟统计"),
           description: conn.profile.name,
           id: "panel",
         },
-        { label: "$(arrow-swap) 切换供应商", id: "switch" },
-        { label: "$(list-selection) 刷新并选择模型", id: "models" },
-        { label: "$(pulse) 测试当前连接", id: "test" },
-        { label: "$(lightbulb) 预测下一处编辑", id: "next" },
+        { label: tr("$(arrow-swap) 切换供应商"), id: "switch" },
+        { label: tr("$(list-selection) 刷新并选择模型"), id: "models" },
+        { label: tr("$(pulse) 测试当前连接"), id: "test" },
+        { label: tr("$(lightbulb) 预测下一处编辑"), id: "next" },
         {
-          label: conn.paused ? "$(play) 恢复补全" : "$(debug-pause) 暂停补全",
+          label: conn.paused
+            ? tr("$(play) 恢复补全")
+            : tr("$(debug-pause) 暂停补全"),
           id: "toggle",
         },
-        { label: "$(settings-gear) 更多设置", id: "settings" },
+        { label: tr("$(settings-gear) 更多设置"), id: "settings" },
       ],
       { title: ui.failure || conn.profile.model },
     );

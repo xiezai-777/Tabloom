@@ -1,7 +1,9 @@
 "use strict";
+const { tr } = require("./locale");
 
-const DEFAULT_PROMPT =
-  "遵循项目现有风格和命名习惯，优先复用已有接口，保持实现简洁。若上方注释描述了任务，请用当前编程语言实现。";
+const DEFAULT_PROMPT = tr(
+  "遵循项目现有风格和命名习惯，优先复用已有接口，保持实现简洁。若上方注释描述了任务，请用当前编程语言实现。",
+);
 function systemPrompt(opt) {
   if (opt.commentText)
     return "Continue only the current comment as short plain text in its existing language. No code, comment markers, line breaks or repetition.";
@@ -44,16 +46,16 @@ function suppression(prefix, suffix, comment, language, opened) {
   if (comment) return;
   const left = prefix.split(/\r?\n/).pop(),
     right = suffix.split(/\r?\n/)[0];
-  if (!prefix.trim() && !suffix.trim()) return "空白文件";
+  if (!prefix.trim() && !suffix.trim()) return tr("空白文件");
   if (opened && !left.trim()) return;
   const web = /^(?:html|css|scss|less|vue|svelte)$/.test(language);
-  if (!web && /[\r\n][ \t]*[\r\n][ \t]*$/.test(prefix)) return "连续空行";
+  if (!web && /[\r\n][ \t]*[\r\n][ \t]*$/.test(prefix)) return tr("连续空行");
   if (!web && /^[ \t]*(?:\/\/+|\/\*+|#|--|\*\/|[}\]);,]+)[ \t]*$/.test(left))
-    return "独立分隔符";
+    return tr("独立分隔符");
   if (/[\p{L}\p{N}_$]$/u.test(left) && /^[\p{L}\p{N}_$]/u.test(right))
-    return "光标在单词中间";
-  if (!web && /;\s*$/.test(left) && !right.trim()) return "语句已结束";
-  if (/(.)\1{5,}$/u.test(left.trimEnd())) return "连续重复字符";
+    return tr("光标在单词中间");
+  if (!web && /;\s*$/.test(left) && !right.trim()) return tr("语句已结束");
+  if (/(.)\1{5,}$/u.test(left.trimEnd())) return tr("连续重复字符");
 }
 function shouldTrigger(...args) {
   return !suppression(...args);

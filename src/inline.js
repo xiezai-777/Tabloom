@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 
 // Keep the small cursor key separate from the full context used for typing reuse.
 function recentCompletions() {
@@ -16,7 +17,10 @@ function recentCompletions() {
     get(key) {
       const entry = entries.get(key);
       if (!entry) return;
-      if (Date.now()-entry.time>15000) {entries.delete(key);return;}
+      if (Date.now() - entry.time > 15000) {
+        entries.delete(key);
+        return;
+      }
       entries.delete(key);
       entries.set(key, entry);
       return entry;
@@ -24,7 +28,7 @@ function recentCompletions() {
     put(key, { doc, texts, feedback, expanded }) {
       if (!texts.length) return;
       entries.delete(key);
-      entries.set(key, { doc, texts, feedback, expanded, time:Date.now() });
+      entries.set(key, { doc, texts, feedback, expanded, time: Date.now() });
       if (entries.size > 50) entries.delete(entries.keys().next().value);
     },
     close(doc) {
@@ -148,8 +152,8 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
             (!a.final && !a.text.startsWith(shown))
           )
             return;
-          markCommit(a.doc,a.end);
-          highlight(editor,a.start,a.end);
+          markCommit(a.doc, a.end);
+          highlight(editor, a.start, a.end);
         },
       ),
     );
@@ -322,7 +326,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
             item.command = i.command;
             return item;
           });
-        if (!compatible.length) triggers?.log("跳过：与当前选中候选不匹配");
+        if (!compatible.length) triggers?.log(tr("跳过：与当前选中候选不匹配"));
         return compatible;
       };
       if (
@@ -330,8 +334,11 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         current.doc === doc &&
         current.offset === offset &&
         valid(current)
-      )
-        { const items=visible(current.items); current.presented=selected?undefined:items[0];return items;}
+      ) {
+        const items = visible(current.items);
+        current.presented = selected ? undefined : items[0];
+        return items;
+      }
       cancel();
       completed = undefined;
       const controller = new AbortController();
@@ -350,7 +357,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
       });
       const acceptCommand = (text, feedback) => ({
         command: "tabloom.finishStream",
-        title: "接受流式补全",
+        title: tr("接受流式补全"),
         arguments: [job.id, text, feedback],
       });
       const sub = token.onCancellationRequested(() => cancel(job));
@@ -407,12 +414,14 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         () => finish([]),
       );
       const result = await first;
-      const visibleItems = token.isCancellationRequested ||
+      const visibleItems =
+        token.isCancellationRequested ||
         controller.signal.aborted ||
         doc.version !== job.version
-        ? []
-        : visible(job.items || result);
-      job.presented=selected?undefined:visibleItems[0];return visibleItems;
+          ? []
+          : visible(job.items || result);
+      job.presented = selected ? undefined : visibleItems[0];
+      return visibleItems;
     },
   };
 }

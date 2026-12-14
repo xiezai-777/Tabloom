@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const v = require("vscode");
 const { parseEdit } = require("./services");
 async function requestEdit(run, ctx, parent) {
@@ -12,15 +13,21 @@ async function requestEdit(run, ctx, parent) {
     } catch (e) {
       parent.signal.throwIfAborted();
       if (e.name === "AbortError") throw e;
-      const timeout = /超时|TIMEOUT|ETIMEDOUT|HTTP 408/.test(e.message);
+      const timeout = /timed out|超时|TIMEOUT|ETIMEDOUT|HTTP 408/.test(
+        e.message,
+      );
       const network =
-        /ECONN|EAI_AGAIN|ENOTFOUND|UND_ERR_SOCKET|网络|HTTP 5/.test(e.message);
+        /Network|Connection|ECONN|EAI_AGAIN|ENOTFOUND|UND_ERR_SOCKET|网络|HTTP 5/.test(
+          e.message,
+        );
       if (!timeout && !network) throw e;
       if (attempt)
         throw Error(
           timeout
-            ? "下一处编辑超时（每次 3 秒，已重试）。请更换低延迟模型或检查网络。"
-            : "下一处编辑网络请求失败（已重试）。请测试连接并检查代理。" +
+            ? tr(
+                "下一处编辑超时（每次 3 秒，已重试）。请更换低延迟模型或检查网络。",
+              )
+            : tr("下一处编辑网络请求失败（已重试）。请测试连接并检查代理。") +
                 e.message,
         );
     } finally {
@@ -62,17 +69,23 @@ function installNext({
   action.command = "tabloom.review";
   function redraw() {
     if (predicting)
-      action.text = (effects.motion ? "$(sync~spin)" : "$(sync)") + " 正在预测";
+      action.text =
+        (effects.motion ? "$(sync~spin)" : "$(sync)") + tr(" 正在预测");
     if (!pending) return;
     const { editor, range, line, after } = pending;
     if (pending.mark) editor.setDecorations(pending.mark, []);
     pending.mark = effects.enabled ? plain : original;
     editor.setDecorations(pending.mark, [
       {
-        range: editor.document.lineAt(line - 1).range, hoverMessage: new v.MarkdownString().appendCodeblock(after,editor.document.languageId),
+        range: editor.document.lineAt(line - 1).range,
+        hoverMessage: new v.MarkdownString().appendCodeblock(
+          after,
+          editor.document.languageId,
+        ),
         renderOptions: {
           after: {
-            contentText: "→ " + (after.trim().replace(/\n/g, " ↵ ") || "清空此行"),
+            contentText:
+              "→ " + (after.trim().replace(/\n/g, " ↵ ") || tr("清空此行")),
           },
         },
       },
@@ -106,39 +119,48 @@ function installNext({
       w.activeTextEditor === p.editor &&
       allowed(p.editor.document) &&
       p.editor.document.version === p.version &&
-      p.before.split("\n").every((text,i)=>p.editor.document.lineAt(p.line - 1+i).text===text)
+      p.before
+        .split("\n")
+        .every(
+          (text, i) => p.editor.document.lineAt(p.line - 1 + i).text === text,
+        )
     );
   }
   async function review() {
     const p = pending;
     if (!valid(p)) {
       reset();
-      return w.showInformationMessage("没有可用建议，或文档已变化");
+      return w.showInformationMessage(tr("没有可用建议，或文档已变化"));
     }
-    const editor=p.editor;
-    if(editor.selections?.length>1 || editor.selection.isEmpty===false) return reset();
-    if(!p.jumped){
-      p.jumped=true;
-      editor.selection=new v.Selection(p.full.start,p.full.start);
-      editor.revealRange(p.full,v.TextEditorRevealType.InCenterIfOutsideViewport);
-      cancelFlash=effects.flash(editor,p.range);
-      action.text="$(check) Tab 应用 · Esc 忽略";
+    const editor = p.editor;
+    if (editor.selections?.length > 1 || editor.selection.isEmpty === false)
+      return reset();
+    if (!p.jumped) {
+      p.jumped = true;
+      editor.selection = new v.Selection(p.full.start, p.full.start);
+      editor.revealRange(
+        p.full,
+        v.TextEditorRevealType.InCenterIfOutsideViewport,
+      );
+      cancelFlash = effects.flash(editor, p.range);
+      action.text = tr("$(check) Tab 应用 · Esc 忽略");
       clearTimeout(expiry);
-      expiry=setTimeout(reset,15000);
+      expiry = setTimeout(reset, 15000);
       return;
     }
-    if(!editor.selection.active.isEqual(p.full.start))return reset();
+    if (!editor.selection.active.isEqual(p.full.start)) return reset();
     reset();
-    if(!await editor.edit(b=>b.replace(p.full,p.after)))
-      return w.showWarningMessage("文档已变化，未应用建议");
-    if(editor.document.version===p.version+1) effects.flash(editor,p.inserted);
+    if (!(await editor.edit((b) => b.replace(p.full, p.after))))
+      return w.showWarningMessage(tr("文档已变化，未应用建议"));
+    if (editor.document.version === p.version + 1)
+      effects.flash(editor, p.inserted);
   }
   async function predict(manual) {
     if (manual && pending && valid(pending)) return review();
     const editor = w.activeTextEditor;
     if (!editor || !allowed(editor.document)) {
       if (manual)
-        w.showInformationMessage("请先启用连接，并打开允许补全的代码文件");
+        w.showInformationMessage(tr("请先启用连接，并打开允许补全的代码文件"));
       return;
     }
     const doc = editor.document,
@@ -194,7 +216,7 @@ function installNext({
       const edit = parseEdit(raw || "{}", ctx);
       notify?.("");
       if (!edit) {
-        if (manual) w.showInformationMessage("没有可预测的下一处编辑");
+        if (manual) w.showInformationMessage(tr("没有可预测的下一处编辑"));
         return;
       }
       clearTimeout(predicting);
@@ -208,32 +230,32 @@ function installNext({
         before.at(-tail - 1) === after.at(-tail - 1)
       )
         tail++;
-      const block=(text,from,to)=>{
-        const pos=n=>{
-          const parts=text.slice(0,n).split("\n");
-          return [line-2+parts.length,parts.at(-1).length];
+      const block = (text, from, to) => {
+        const pos = (n) => {
+          const parts = text.slice(0, n).split("\n");
+          return [line - 2 + parts.length, parts.at(-1).length];
         };
-        return new v.Range(...pos(from),...pos(to));
+        return new v.Range(...pos(from), ...pos(to));
       };
-      const span=text=>block(text,start,text.length-tail);
-      const changed=span(before);
+      const span = (text) => block(text, start, text.length - tail);
+      const changed = span(before);
       pending = {
         editor,
         version,
-        ...edit,full:block(before,0,before.length),
+        ...edit,
+        full: block(before, 0, before.length),
         range: changed.isEmpty ? doc.lineAt(line - 1).range : changed,
         inserted: span(after),
       };
       redraw();
-      action.text = "$(arrow-right) 第 " + edit.line + " 行 · Tab 跳转";
-      action.tooltip = "Tab 跳转，再按 Tab 应用，Esc 忽略";
+      action.text = tr("$(arrow-right) 第 ") + edit.line + tr(" 行 · Tab 跳转");
+      action.tooltip = tr("Tab 跳转，再按 Tab 应用，Esc 忽略");
       action.show();
       v.commands.executeCommand("setContext", "tabloom.hasEdit", true);
-      
     } catch (e) {
       if (e.name === "AbortError") return;
-      if (e.code==="STALE_EDIT") {
-        if (manual) w.showInformationMessage("没有可预测的下一处编辑");
+      if (e.code === "STALE_EDIT") {
+        if (manual) w.showInformationMessage(tr("没有可预测的下一处编辑"));
         return;
       }
       if (!req.signal.aborted) {
@@ -275,10 +297,18 @@ function installNext({
       if (auto() && !e.reason) timer = setTimeout(() => predict(false), 1600);
     }),
   );
-  if(w.onDidChangeTextEditorSelection) subscriptions.push(w.onDidChangeTextEditorSelection(e=>{
-    if(pending?.jumped && e.textEditor===pending.editor && !e.textEditor.selection.active.isEqual(pending.full.start))reset();
-  }));
-  subscriptions.push({dispose:reset});
+  if (w.onDidChangeTextEditorSelection)
+    subscriptions.push(
+      w.onDidChangeTextEditorSelection((e) => {
+        if (
+          pending?.jumped &&
+          e.textEditor === pending.editor &&
+          !e.textEditor.selection.active.isEqual(pending.full.start)
+        )
+          reset();
+      }),
+    );
+  subscriptions.push({ dispose: reset });
   register("next", () => predict(true));
   register("review", review);
   register("dismiss", reset);

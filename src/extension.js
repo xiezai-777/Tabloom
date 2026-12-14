@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const v = require("vscode");
 const { window: w, workspace: ws, commands } = v;
 const names = {
@@ -9,6 +10,7 @@ const names = {
 };
 let conflicts;
 async function activate(context) {
+  require("./locale").setLanguage(v.env?.language ?? "zh-cn");
   const { globalState, subscriptions } = context;
 
   const { measurements, nextEditProfile } = require("./services");
@@ -98,7 +100,7 @@ async function activate(context) {
     host:
       context.extension?.extensionKind === v.ExtensionKind?.Workspace &&
       (v.env?.remoteName || (v.env?.uiKind && v.env.uiKind === v.UIKind?.Web))
-        ? "远程工作区 · localhost 指向服务器"
+        ? tr("远程工作区 · localhost 指向服务器")
         : "",
     options,
     prefs,
@@ -169,7 +171,12 @@ async function activate(context) {
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
     run: async (ctx, ctrl, onFirst) => {
-      const editOptions = { ...options(), maxTokens:config().get("commentTokens"), timeout: 3, onFirst };
+      const editOptions = {
+        ...options(),
+        maxTokens: config().get("commentTokens"),
+        timeout: 3,
+        onFirst,
+      };
       return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);
     },
     auto: () => config().get("autoNext"),

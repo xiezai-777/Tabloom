@@ -1,7 +1,8 @@
 "use strict";
+const { tr } = require("./locale");
 
 const KB = 1024;
-const tooLarge = () => new Error("响应过大，已中止");
+const tooLarge = () => new Error(tr("响应过大，已中止"));
 
 // Bound decoded HTTP bytes (including chunked/compressed responses) before
 // constructing strings. Leaving a ReadableStream iterator cancels its reader.

@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { endpoint } = require("./api");
 const storage = "tabloom.connection.v1";
 const { restoreProfile } = require("./services");
@@ -39,19 +40,19 @@ function connections(
     try {
       raw = await secrets.get(storage);
     } catch {
-      void w.showErrorMessage("无法读取连接数据，请检查密钥存储");
+      void w.showErrorMessage(tr("无法读取连接数据，请检查密钥存储"));
       return empty();
     }
     try {
       return decode(raw);
     } catch {
       void w
-        .showWarningMessage("连接数据损坏，已重置", "清除")
+        .showWarningMessage(tr("连接数据损坏，已重置"), tr("清除"))
         .then(async (choice) => {
-          if (choice === "清除" && (await secrets.get(storage)) === raw)
+          if (choice === tr("清除") && (await secrets.get(storage)) === raw)
             await secrets.delete(storage);
         })
-        .catch(() => w.showErrorMessage("无法清除损坏的连接数据"));
+        .catch(() => w.showErrorMessage(tr("无法清除损坏的连接数据")));
       return empty();
     }
   }
@@ -90,17 +91,19 @@ function connections(
     if (
       !approved &&
       !(await w.showWarningMessage(
-        "保存并启用 " + p.model + "？",
+        tr("保存并启用 ") + p.model + tr("？"),
         {
           modal: true,
           detail:
-            "补全将向 " +
+            tr("补全将向 ") +
             p.url +
-            " 发送光标附近代码，可能产生费用。" +
-            (p.modelsUrl ? "\n模型列表请求将发往 " + p.modelsUrl + "。" : "") +
-            "\n请确认地址可信。",
+            tr(" 发送光标附近代码，可能产生费用。") +
+            (p.modelsUrl
+              ? tr("\n模型列表请求将发往 ") + p.modelsUrl + tr("。")
+              : "") +
+            tr("\n请确认地址可信。"),
         },
-        "保存并启用",
+        tr("保存并启用"),
       ))
     )
       return false;
@@ -120,9 +123,9 @@ function connections(
   async function remove(p) {
     if (
       !(await w.showWarningMessage(
-        "删除连接 " + p.name + " 和对应密钥？",
+        tr("删除连接 ") + p.name + tr(" 和对应密钥？"),
         { modal: true },
-        "删除",
+        tr("删除"),
       ))
     )
       return;

@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { streamBytes, readJSON } = require("./response");
 const { isFim, deepSeekFimUrl, deepSeekOrigin } = require("./modes");
 const paths = {
@@ -21,7 +22,9 @@ function endpoint(value, protocol) {
         ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
     )
   ) {
-    throw Error("请使用 HTTPS 或本机 HTTP 地址，不要包含用户名、密码或锚点");
+    throw Error(
+      tr("请使用 HTTPS 或本机 HTTP 地址，不要包含用户名、密码或锚点"),
+    );
   }
   const path = u.pathname.replace(/\/+$/, "");
   if (
@@ -151,7 +154,7 @@ function extract(obj) {
     obj.type === "response.failed" ||
     obj.status === "failed"
   )
-    throw Error("供应商返回错误，请检查模型、额度及推理设置");
+    throw Error(tr("供应商返回错误，请检查模型、额度及推理设置"));
   if (typeof obj.response === "string") return obj.response;
   if (obj.type === "response.output_text.delta") return obj.delta;
   if (obj.type === "content_block_delta")
@@ -265,41 +268,41 @@ function clean(raw, ctx, limit) {
 
 function httpFailure(status) {
   const hints = {
-    400: "检查模型、推理参数和 token 字段",
-    401: "检查 API Key 与认证方式",
-    402: "检查账户余额",
-    403: "检查模型权限和访问限制",
-    404: "检查端点路径或模型 ID",
-    408: "上游请求超时",
-    413: "缩短上下文",
-    422: "检查协议、推理参数和输出上限",
-    429: "请求限流或额度不足，降低频率并检查配额",
-    502: "网关无法连接上游服务",
-    503: "供应商暂不可用",
-    504: "网关等待上游超时",
+    400: tr("检查模型、推理参数和 token 字段"),
+    401: tr("检查 API Key 与认证方式"),
+    402: tr("检查账户余额"),
+    403: tr("检查模型权限和访问限制"),
+    404: tr("检查端点路径或模型 ID"),
+    408: tr("上游请求超时"),
+    413: tr("缩短上下文"),
+    422: tr("检查协议、推理参数和输出上限"),
+    429: tr("请求限流或额度不足，降低频率并检查配额"),
+    502: tr("网关无法连接上游服务"),
+    503: tr("供应商暂不可用"),
+    504: tr("网关等待上游超时"),
   };
   return Error(
-    "HTTP " + status + " · " + (hints[status] || "检查供应商服务状态"),
+    "HTTP " + status + " · " + (hints[status] || tr("检查供应商服务状态")),
   );
 }
 function networkFailure(e) {
   const code = e.cause?.code;
   const hints = {
-    ENOTFOUND: "DNS 解析失败，检查服务域名",
-    EAI_AGAIN: "DNS 暂时不可用",
-    ECONNREFUSED: "服务拒绝连接，检查运行主机、端口和服务进程",
-    ECONNRESET: "连接被重置，检查网络与代理",
-    UND_ERR_SOCKET: "连接中断，检查网关和网络",
-    UND_ERR_CONNECT_TIMEOUT: "建立连接超时，检查网络与代理",
-    ETIMEDOUT: "连接超时，检查网络与代理",
-    CERT_HAS_EXPIRED: "TLS 证书已过期",
-    UNABLE_TO_VERIFY_LEAF_SIGNATURE: "无法验证 TLS 证书链",
-    SELF_SIGNED_CERT_IN_CHAIN: "TLS 证书链包含自签名证书",
+    ENOTFOUND: tr("DNS 解析失败，检查服务域名"),
+    EAI_AGAIN: tr("DNS 暂时不可用"),
+    ECONNREFUSED: tr("服务拒绝连接，检查运行主机、端口和服务进程"),
+    ECONNRESET: tr("连接被重置，检查网络与代理"),
+    UND_ERR_SOCKET: tr("连接中断，检查网关和网络"),
+    UND_ERR_CONNECT_TIMEOUT: tr("建立连接超时，检查网络与代理"),
+    ETIMEDOUT: tr("连接超时，检查网络与代理"),
+    CERT_HAS_EXPIRED: tr("TLS 证书已过期"),
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: tr("无法验证 TLS 证书链"),
+    SELF_SIGNED_CERT_IN_CHAIN: tr("TLS 证书链包含自签名证书"),
   };
   return Error(
     Object.hasOwn(hints, code)
       ? code + " · " + hints[code]
-      : "网络连接失败或响应格式不兼容，检查代理、地址和协议",
+      : tr("网络连接失败或响应格式不兼容，检查代理、地址和协议"),
   );
 }
 async function complete(
@@ -310,10 +313,10 @@ async function complete(
   first = () => {},
   headers = () => {},
 ) {
-  let phase = "等待响应头";
+  let phase = tr("等待响应头");
   const mark = () => {
-    if (phase === "接收正文") return;
-    phase = "接收正文";
+    if (phase === tr("接收正文")) return;
+    phase = tr("接收正文");
     first();
   };
   let timedOut = false;
@@ -327,12 +330,12 @@ async function complete(
       signal: controller.signal,
     });
     headers();
-    phase = "等待首个输出";
+    phase = tr("等待首个输出");
     if (!res.ok) {
       await res.body?.cancel();
       const error = httpFailure(res.status);
       if (isFim(p, ctx) && [400, 404].includes(res.status))
-        error.message += " · 该服务商可能不支持 FIM，可切换 Chat 模式";
+        error.message += tr(" · 该服务商可能不支持 FIM，可切换 Chat 模式");
       throw error;
     }
     let text = "";
@@ -357,7 +360,7 @@ async function complete(
         if (obj.type === "message_stop") break;
         const chunk = extract(obj);
         if (typeof chunk !== "string")
-          throw Error("无法解析流式响应，请检查协议");
+          throw Error(tr("无法解析流式响应，请检查协议"));
         if (!text && chunk) mark();
         text += chunk;
         controller.signal.throwIfAborted();
@@ -385,11 +388,15 @@ async function complete(
     if (ctx.task === "next-edit") return text;
     controller.signal.throwIfAborted();
     if (opt.commentText) return require("./cursor").commentText(text);
-    return clean(opt.commentMode ? text : text.split(/\r?\n\r?\n/, 1)[0], ctx, opt.maxLines);
+    return clean(
+      opt.commentMode ? text : text.split(/\r?\n\r?\n/, 1)[0],
+      ctx,
+      opt.maxLines,
+    );
   } catch (e) {
-    if (timedOut) throw Error(phase + "超时（" + opt.timeout + " 秒）");
+    if (timedOut) throw Error(phase + tr("超时（") + opt.timeout + tr(" 秒）"));
     if (e instanceof SyntaxError)
-      throw Error("无法解析响应，请检查协议或关闭流式传输");
+      throw Error(tr("无法解析响应，请检查协议或关闭流式传输"));
     if (e instanceof TypeError) throw networkFailure(e);
     throw e;
   } finally {

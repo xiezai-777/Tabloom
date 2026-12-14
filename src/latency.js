@@ -1,4 +1,5 @@
 "use strict";
+const { tr } = require("./locale");
 const { complete } = require("./api");
 
 // Keep the original context for cache matching. Trim only the outgoing request.
@@ -44,7 +45,7 @@ async function measure(p, opt, ctx, ctrl, record) {
       },
     );
     row.ok = !!result;
-    if (!result) row.error = "无有效补全，请检查模型和输出预算";
+    if (!result) row.error = tr("无有效补全，请检查模型和输出预算");
     return result;
   } catch (e) {
     row.error = e.message;
@@ -58,7 +59,7 @@ async function measure(p, opt, ctx, ctrl, record) {
 
 function recommend(rows) {
   const ok = rows.filter((r) => r.ok);
-  if (!ok.length) return "先按失败诊断检查连接，再测速。";
+  if (!ok.length) return tr("先按失败诊断检查连接，再测速。");
   const mean = (k) => Math.round(ok.reduce((n, r) => n + r[k], 0) / ok.length);
   const first = mean("first"),
     total = mean("ms");
@@ -68,22 +69,22 @@ function recommend(rows) {
   );
   const slow = first >= 1500;
   const advice = slow
-    ? "首字较慢，优先试用非推理或本地模型。"
+    ? tr("首字较慢，优先试用非推理或本地模型。")
     : total - first > 800
-      ? "生成耗时较长，建议开启流式单行补全。"
-      : "适合短补全。";
-  const limits = rows.some((r) => r.error?.includes("超时"))
-    ? "检查超时请求后重测"
-    : "超时 " + timeout + " 秒";
+      ? tr("生成耗时较长，建议开启流式单行补全。")
+      : tr("适合短补全。");
+  const limits = rows.some((r) => r.error?.includes(tr("超时")))
+    ? tr("检查超时请求后重测")
+    : tr("超时 ") + timeout + tr(" 秒");
   return (
     advice +
-    " 建议等待 " +
+    tr(" 建议等待 ") +
     (slow ? 250 : 120) +
-    " ms，" +
-    (slow || total - first > 800 ? "1 行，96" : "2 行，128") +
-    " tokens，" +
+    tr(" ms，") +
+    (slow || total - first > 800 ? tr("1 行，96") : tr("2 行，128")) +
+    tr(" tokens，") +
     limits +
-    "。"
+    tr("。")
   );
 }
 
@@ -113,7 +114,12 @@ async function benchmark(p, options, signal, progress) {
       );
     } catch (e) {
       signal.throwIfAborted();
-      if (/HTTP 4|HTTP 5|DNS|拒绝连接|证书|超时/.test(e.message)) break;
+      if (
+        /HTTP 4|HTTP 5|DNS|拒绝连接|证书|超时|refused|certificate|timed out/.test(
+          e.message,
+        )
+      )
+        break;
     } finally {
       signal.removeEventListener("abort", abort);
     }
