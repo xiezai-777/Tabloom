@@ -272,7 +272,28 @@ function sync() {
   $("base").placeholder =
     type === "ollama" ? "http://127.0.0.1:11434" : "https://example.com/v1";
 }
+let confirmation;
+function closeCheck() {
+  confirmation = undefined;
+  $("addressCheck").hidden = true;
+  $("connectionActions").hidden = false;
+}
+$("cancelAddress").onclick = () => cancel();
+$("approveAddress").onclick = () => {
+  if (!confirmation) return;
+  const { action, token } = confirmation;
+  closeCheck();
+  vscode.postMessage({
+    type: action,
+    id,
+    seq,
+    token,
+    manual: true,
+    data: data(),
+  });
+};
 function cancel() {
+  closeCheck();
   seq++;
   post("cancel");
   clearTimeout(timer);
@@ -432,6 +453,7 @@ $("model").onkeydown = (e) => {
   box.children[index].scrollIntoView({ block: "nearest" });
 };
 $("connection").oninput = (ev) => {
+  if (confirmation) cancel();
   dirty = true;
   clearSpeed();
   speedUI();
@@ -598,6 +620,23 @@ function renderConflicts({ linked, found, status, others }) {
 }
 let initialized = false;
 window.addEventListener("message", ({ data: m }) => {
+  if (m.type === "confirmAddress") {
+    if (m.seq !== seq) return;
+    confirmation = m;
+    const save = m.action === "save";
+    hint("");
+    $("addressDetail").textContent = save
+      ? "确认信任以下地址？补全会发送光标附近的代码，可能产生费用。\n补全　" +
+        m.url +
+        "\n模型　" +
+        m.modelsUrl
+      : "确认向以下地址请求模型列表？\n" + m.modelsUrl;
+    $("approveAddress").textContent = save ? "确认保存并启用" : "确认刷新";
+    $("connectionActions").hidden = true;
+    $("addressCheck").hidden = false;
+    $("approveAddress").focus();
+    return;
+  }
   if (m.type === "speedResult") {
     if (!speedId || m.id !== speedId) return;
     const box = $("speedReport");

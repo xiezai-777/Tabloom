@@ -43,6 +43,7 @@ function dashboard(api) {
       },
     );
     const trusted = new Set();
+    let pending;
     const target = (p) =>
       JSON.stringify([p.url, modelEndpoint(p), p.auth, p.protocol]);
     const panel = page,
@@ -77,6 +78,7 @@ function dashboard(api) {
             await api.prefs(msg.data);
             return send("notice", { text: "已保存" });
           case "cancel":
+            pending = undefined;
             return fetching?.abort();
           case "switch":
             if (old) await api.select(old.id);
@@ -115,9 +117,34 @@ function dashboard(api) {
           case "models":
           case "save": {
             if (msg.id && !old) throw Error("连接已变化，请刷新面板");
+            const request = pending;
+            pending = undefined;
             const p = profileOf(msg.data, old);
+            const destination = target(p);
+            const approved =
+              request &&
+              request.token === msg.token &&
+              request.action === msg.type &&
+              request.destination === destination &&
+              request.seq === msg.seq &&
+              request.old === old;
+            const confirm = () => {
+              const token = crypto.randomUUID();
+              pending = {
+                token,
+                action: msg.type,
+                destination,
+                seq: msg.seq,
+                old,
+              };
+              return send("confirmAddress", {
+                token,
+                action: msg.type,
+                url: p.url,
+                modelsUrl: modelEndpoint(p),
+              });
+            };
             if (msg.type === "models") {
-              const destination = target(p);
               const known =
                 trusted.has(destination) ||
                 profiles.some((saved) => target(saved) === destination);
@@ -130,23 +157,7 @@ function dashboard(api) {
                   (p.key ||
                     (old && new URL(old.url).origin !== new URL(p.url).origin))
                 ) {
-                  const approved = await v.window.showWarningMessage(
-                    "确认信任新地址？",
-                    {
-                      modal: true,
-                      detail:
-                        "将向 " +
-                        modelEndpoint(p) +
-                        " 发送模型列表请求。请确认地址可信。",
-                    },
-                    "确认刷新",
-                  );
-                  if (
-                    ctrl.signal.aborted ||
-                    approved !== "确认刷新" ||
-                    (old && !api.state().profiles.includes(old))
-                  )
-                    return send("modelsDone");
+                  if (!approved) return confirm();
                   trusted.add(destination);
                 }
                 send("modelsTrusted");
@@ -158,7 +169,9 @@ function dashboard(api) {
               return;
             }
             if (!p.model) throw Error("请填写模型 ID");
-            if (await api.save(p)) update("init");
+            if ((!old || target(old) !== destination) && !approved)
+              return confirm();
+            if (await api.save(p, true)) update("init");
             return;
           }
         }

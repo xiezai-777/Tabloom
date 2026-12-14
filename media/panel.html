@@ -59,7 +59,11 @@
 <label id="compatBox" title="Responses 省略 store，Chat 使用 max_tokens" class="check"><input id="compat" type="checkbox">兼容模式</label>
 <label id="fimBox">FIM 格式<span class="select"><select id="fim"><option value="standard">Completions · prompt / suffix</option><option value="prefix">Chat Completions · prefix / suffix</option></select><i data-i="down"></i></span></label>
 </details>
-<div class="buttons"><button class="primary" type="submit">保存并启用</button><button type="button" id="test" title="调用模型，可能计费"><i data-i="pulse"></i>测试连接</button>
+<div id="addressCheck" hidden>
+<p id="addressDetail" role="status"></p>
+<div class="buttons"><button type="button" class="primary" id="approveAddress"></button><button type="button" id="cancelAddress">取消</button></div>
+</div>
+<div id="connectionActions" class="buttons"><button class="primary" type="submit">保存并启用</button><button type="button" id="test" title="调用模型，可能计费"><i data-i="pulse"></i>测试连接</button>
 <button type="button" id="use">切换连接</button></div>
 </form>
 </section>

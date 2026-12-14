@@ -43,7 +43,7 @@ function host(p) {
   const v = {
     window: {
       createWebviewPanel: () => page,
-      showWarningMessage: (...args) => api.confirm(...args),
+      showWarningMessage: () => assert.fail("unexpected native modal"),
     },
     ViewColumn: { Active: 1 },
   };
@@ -125,43 +125,73 @@ test("cross-origin refresh waits for confirmation and never reuses a previous se
   await receive(msg);
   assert.match(messages.at(-1).text, /API Key/);
   msg.data.key = "new";
-  api.confirm = () => undefined;
+
   await receive(msg);
   await receive({ ...msg, manual: false });
   assert.equal(sent.length, 0);
-  api.confirm = () => "确认刷新";
   await receive(msg);
+  await receive({ ...msg, token: messages.at(-1).token });
   assert.deepEqual(sent, ["Bearer new"]);
 });
 test("new keyed refresh waits for approval, remembers exact targets and honors cancellation", async (t) => {
-  const { api, receive } = host(
+  const { messages, receive } = host(
     profileOf({ ...input, base: "https://old.example" }),
   );
-  let sent = 0,
-    calls = 0;
+  let sent = 0;
   t.mock.method(global, "fetch", async () => {
     sent++;
     return Response.json({ data: [] });
   });
   const msg = { type: "models", manual: true, id: "", data: input };
-  api.confirm = () => {
-    calls++;
-  };
   await receive(msg);
-  await receive({ ...msg, manual: false });
+  assert.equal(messages.at(-1).type, "confirmAddress");
   assert.equal(sent, 0);
-  api.confirm = () => {
-    calls++;
-    return "确认刷新";
-  };
+  await receive({ ...msg, token: messages.at(-1).token });
   await receive(msg);
-  await receive(msg);
-  assert.deepEqual([sent, calls], [2, 2]);
-  api.confirm = async () => {
-    calls++;
-    await receive({ type: "cancel" });
-    return "确认刷新";
+  assert.equal(sent, 2);
+  const changed = { ...msg, data: { ...input, modelsPath: "/other" } };
+  await receive(changed);
+  const token = messages.at(-1).token;
+  await receive({ type: "cancel" });
+  await receive({ ...changed, token });
+  assert.equal(sent, 2);
+  assert.equal(messages.at(-1).type, "confirmAddress");
+});
+test("save skips native modal, asks once for new destinations and rejects stale approvals", async () => {
+  const p = profileOf(input);
+  const { api, receive, messages } = host(p);
+  const saved = [];
+  api.save = (profile, approved) => {
+    assert.equal(approved, true);
+    saved.push(profile);
+    return false;
   };
-  await receive({ ...msg, data: { ...input, modelsPath: "/other" } });
-  assert.deepEqual([sent, calls], [2, 3]);
+  const msg = { type: "save", seq: 1, data: input };
+  await receive(msg);
+  const check = messages.at(-1);
+  assert.equal(check.type, "confirmAddress");
+  assert.equal(JSON.stringify(check).includes(input.key), false);
+  assert.equal(saved.length, 0);
+  await receive({ ...msg, token: check.token });
+  assert.equal(saved.length, 1);
+  await receive({
+    ...msg,
+    id: p.id,
+    data: { ...publicInfo(p), model: "other" },
+  });
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].key, input.key);
+  const change = {
+    ...msg,
+    id: p.id,
+    data: { ...input, base: "https://example.org" },
+  };
+  await receive(change);
+  await receive({
+    ...change,
+    token: messages.at(-1).token,
+    data: { ...input, base: "https://other.example" },
+  });
+  assert.equal(saved.length, 2);
+  assert.equal(messages.at(-1).type, "confirmAddress");
 });

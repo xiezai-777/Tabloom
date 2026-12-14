@@ -150,3 +150,5 @@ kbd {font:inherit; white-space:nowrap}
   nav button i {display:none}
   #starters small {display:none}
 }
+#addressCheck {border-top:1px solid var(--rule); padding-top:8px}
+#addressDetail {white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 8px; line-height:1.6}

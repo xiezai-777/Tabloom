@@ -14,6 +14,7 @@ function panel() {
       fields.set(id, {
         value: "",
         checked: false,
+        focus() {},
         validity: { valid: true },
         querySelectorAll: () => [],
         classList: { toggle() {} },
@@ -26,7 +27,11 @@ function panel() {
     URL,
     acquireVsCodeApi: () => ({ postMessage: (m) => messages.push(m) }),
     document: { getElementById: field, querySelectorAll: () => [] },
-    window: { addEventListener() {} },
+    window: {
+      addEventListener(type, fn) {
+        if (type === "message") this.message = fn;
+      },
+    },
     navigator: { platform: "" },
     MutationObserver: class {
       observe() {}
@@ -94,4 +99,32 @@ test("same origin edits are neutral, cross origin changes warn", () => {
   field("key").value = "dummy";
   field("base").onchange();
   assert.equal(error, true);
+});
+
+test("inline confirmation is text-only, cancellable and bound to the current form", () => {
+  const { context, field, messages } = panel();
+  const save = () => field("connection").onsubmit({ preventDefault() {} });
+  save();
+  const ask = () =>
+    context.window.message({
+      data: {
+        seq: messages.at(-1).seq,
+        type: "confirmAddress",
+        token: "one",
+        action: "save",
+        url: "https://example.org",
+        modelsUrl: "https://example.org/models",
+      },
+    });
+  ask();
+  assert.equal(field("addressCheck").hidden, false);
+  assert.match(field("addressDetail").textContent, /可能产生费用/);
+  field("cancelAddress").onclick();
+  field("approveAddress").onclick();
+  assert.equal(messages.at(-1).type, "cancel");
+  save();
+  ask();
+  field("approveAddress").onclick();
+  assert.equal(messages.at(-1).token, "one");
+  assert.equal(field("addressCheck").hidden, true);
 });
