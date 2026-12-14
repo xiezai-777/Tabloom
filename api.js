@@ -1,4 +1,5 @@
 "use strict";
+const { streamBytes, readJSON } = require("./response");
 const { isFim } = require("./modes");
 const paths = {
   ollama: "/api/generate",
@@ -176,7 +177,7 @@ async function* events(body, ndjson = false) {
   const decoder = new TextDecoder();
   let buf = "",
     data = [];
-  for await (const bytes of body) {
+  for await (const bytes of streamBytes(body)) {
     buf += decoder.decode(bytes, { stream: true });
     const lines = buf.split(/\r?\n/);
     buf = lines.pop();
@@ -373,13 +374,12 @@ async function complete(
           }
         }
         if (ndjson && obj.done) break;
-        if (text.length > 32000) break;
         if (ctx.task === "next-edit" || !chunk.includes("\n")) continue;
         const content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
         const body = stripEcho(content, ctx.prefix, true).trimStart();
         if ((body.match(/\n/g) || []).length >= opt.maxLines) break;
       }
-    } else text = extract(await res.json());
+    } else text = extract(await readJSON(res));
     if (text) mark();
     if (ctx.task === "next-edit") return text;
     controller.signal.throwIfAborted();

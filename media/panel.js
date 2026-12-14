@@ -288,6 +288,19 @@ function clearSpeed() {
   speedId = "";
   $("speedReport").replaceChildren();
 }
+let trustedTarget;
+function target() {
+  const { base, protocol, auth, mode, addressMode, modelsPath, fim } = data();
+  return JSON.stringify([
+    base.trim(),
+    protocol,
+    auth,
+    mode,
+    addressMode,
+    modelsPath,
+    fim,
+  ]);
+}
 function edit(p) {
   clearSpeed();
   cancel();
@@ -310,7 +323,22 @@ function edit(p) {
   hint(p?.hasQuery ? "地址含参数，请用快速配置" : "");
   sync();
   render();
-  if (p && !p.hasQuery) queue();
+  trustedTarget = p && !p.hasQuery ? target() : undefined;
+  if (trustedTarget) queue();
+}
+function canReuseKey() {
+  const saved = profiles.find((p) => p.id === id);
+  if (
+    !saved?.hasKey ||
+    saved.auth !== $("auth").value ||
+    saved.protocol !== $("protocol").value
+  )
+    return false;
+  try {
+    return new URL(saved.base).origin === new URL($("base").value).origin;
+  } catch {
+    return false;
+  }
 }
 function queue() {
   cancel();
@@ -318,16 +346,21 @@ function queue() {
   if (
     !d.base.trim() ||
     !$("base").validity.valid ||
-    (!d.key && d.auth !== "无认证" && !id)
+    (!d.key && d.auth !== "无认证" && !canReuseKey())
   )
     return;
-  timer = setTimeout(fetchList, 500);
+  if (trustedTarget !== target()) {
+    hint("地址未确认，请先保存确认或手动刷新模型", true);
+    return;
+  }
+  timer = setTimeout(() => fetchList(false), 500);
 }
-function fetchList() {
+function fetchList(manual) {
+  if (!manual && trustedTarget !== target()) return;
   cancel();
   $("fetch").disabled = true;
-  hint("加载中…");
-  post("models", data());
+  if (manual) hint("加载中…");
+  vscode.postMessage({ type: "models", id, seq, manual, data: data() });
 }
 function hide() {
   $("results").hidden = true;
@@ -417,8 +450,15 @@ $("connection").oninput = (ev) => {
     ].includes(ev.target.id)
   )
     cancel();
-  if (ev.target.id === "base" && id && $("auth").value !== "无认证")
-    hint("请重新输入密钥");
+  if (
+    ["base", "protocol", "auth"].includes(ev.target.id) &&
+    id &&
+    $("auth").value !== "无认证"
+  ) {
+    const reuse = canReuseKey();
+    $("key").placeholder = reuse ? "留空沿用" : "输入 Key";
+    if (!reuse) hint("请重新输入密钥", true);
+  }
 };
 $("fast").onchange = sync;
 $("mode").onchange = $("fim").onchange = () => {
@@ -484,7 +524,7 @@ $("auth").onchange = () => {
 for (const k of ["base", "key", "modelsPath", "exact"]) $(k).onchange = queue;
 $("key").onpaste = () => setTimeout(queue, 0);
 $("base").onpaste = () => setTimeout(queue, 0);
-$("fetch").onclick = fetchList;
+$("fetch").onclick = () => fetchList(true);
 $("connection").onsubmit = (e) => {
   e.preventDefault();
   cancel();
@@ -600,6 +640,11 @@ window.addEventListener("message", ({ data: m }) => {
       }
       edit(profiles.find((p) => p.id === active) || profiles[0]);
     } else render();
+  } else if (m.type === "modelsTrusted" && m.seq === seq) {
+    trustedTarget = target();
+  } else if (m.type === "modelsDone" && m.seq === seq) {
+    $("fetch").disabled = false;
+    hint("");
   } else if (m.type === "models" && m.seq === seq) {
     ids = m.ids;
     $("modelChoices").replaceChildren(

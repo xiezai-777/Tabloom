@@ -3,7 +3,12 @@ const v = require("vscode");
 const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
-const { profileOf, publicInfo, listModels } = require("./services");
+const {
+  profileOf,
+  publicInfo,
+  listModels,
+  modelEndpoint,
+} = require("./services");
 function dashboard(api) {
   let page, fetching, speed;
   function update(reason = "update") {
@@ -37,6 +42,9 @@ function dashboard(api) {
         localResourceRoots: [],
       },
     );
+    let trusted;
+    const target = (p) =>
+      JSON.stringify([p.url, modelEndpoint(p), p.auth, p.protocol]);
     const panel = page,
       nonce = crypto.randomBytes(18).toString("hex");
     const read = (file) =>
@@ -85,11 +93,13 @@ function dashboard(api) {
             const reply = (extra) =>
               speed === ctrl && send("speedResult", { id: old.id, ...extra });
             try {
-              const result = await require("./latency").benchmark(
-                old,
-                api.options(),
-                ctrl.signal,
-                (done) => reply({ done }),
+              const result = await api.requests.run(old.id, ctrl, () =>
+                require("./latency").benchmark(
+                  old,
+                  api.options(),
+                  ctrl.signal,
+                  (done) => reply({ done }),
+                ),
               );
               reply({ result });
             } finally {
@@ -107,12 +117,41 @@ function dashboard(api) {
             if (msg.id && !old) throw Error("连接已变化，请刷新面板");
             const p = profileOf(msg.data, old);
             if (msg.type === "models") {
+              const destination = target(p);
+              if (msg.manual === true) {
+                if (
+                  old &&
+                  new URL(old.url).origin !== new URL(p.url).origin &&
+                  trusted !== destination
+                ) {
+                  const approved = await v.window.showWarningMessage(
+                    "确认信任新地址？",
+                    {
+                      modal: true,
+                      detail:
+                        "将向 " +
+                        p.modelsUrl +
+                        " 发送模型列表请求。请确认地址可信。",
+                    },
+                    "确认刷新",
+                  );
+                  if (
+                    approved !== "确认刷新" ||
+                    !api.state().profiles.includes(old)
+                  )
+                    return send("modelsDone");
+                }
+                trusted = destination;
+                send("modelsTrusted");
+              } else if (
+                trusted !== destination &&
+                (!old || target(old) !== destination)
+              )
+                throw Error("地址未确认，请先保存确认或手动刷新模型");
               fetching?.abort();
               const ctrl = (fetching = new AbortController());
-              const ids = await listModels(
-                p,
-                ctrl.signal,
-                api.options().timeout,
+              const ids = await api.requests.run(old?.id, ctrl, () =>
+                listModels(p, ctrl.signal, api.options().timeout),
               );
               if (!ctrl.signal.aborted) send("models", { ids });
               return;
@@ -123,7 +162,8 @@ function dashboard(api) {
           }
         }
       } catch (e) {
-        if (msg.type === "speed" && e.name === "AbortError") return;
+        if (e.name === "AbortError") return;
+        if (msg.type === "models" && !msg.manual) return send("modelsDone");
         send("error", { text: e.message, source: msg.type });
       }
     });

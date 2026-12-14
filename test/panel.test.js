@@ -59,3 +59,17 @@ for (const action of ["models", "save"]) {
     );
   });
 }
+test("unconfirmed key changes cannot trigger an automatic model request", async () => {
+  const { field, messages } = panel();
+  field("key").value = "dummy";
+  field("key").onpaste();
+  field("key").onchange();
+  await new Promise((r) => setTimeout(r, 550));
+  assert(!messages.some((m) => m.type === "models"));
+  assert.match(field("hint").textContent, /先保存确认/);
+  field("fetch").onclick();
+  assert.equal(messages.at(-1).manual, true);
+  field("modelsPath").value = "/unapproved";
+  field("modelsPath").onchange();
+  assert.match(field("hint").textContent, /先保存确认/);
+});

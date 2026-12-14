@@ -46,12 +46,23 @@ function options() {
   return settings;
 }
 function excluded(doc, opt) {
-  return (
+  if (
     opt.excludedLanguages.includes(doc.languageId) ||
-    /(?:^|[\\/])(?:\.env(?:\..*)?|\.npmrc|\.netrc|id_(?:rsa|ed25519|ecdsa|dsa)|.*\.(?:pem|p12|pfx|key))$/i.test(
-      doc.fileName,
-    )
-  );
+    doc.uri?.scheme === "vscode-userdata"
+  )
+    return true;
+  return [doc.fileName, doc.uri?.path].some((value) => {
+    const path = (value || "").replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+    return (
+      /(?:^|\/)(?:\.env[^/]*|\.npmrc|\.netrc|credentials\.json|id_rsa[^/]*|id_(?:ed25519|ecdsa|dsa)|[^/]*\.(?:pem|p12|pfx|key)|\.git\/config|\.aws\/credentials|\.ssh\/.*)$/i.test(
+        path,
+      ) ||
+      /(?:^|\/)(?:User\/(?:profiles\/[^/]+\/)?|Machine\/|\.vscode\/)settings\.json$/i.test(
+        path,
+      ) ||
+      /^settings\.json$/i.test(path)
+    );
+  });
 }
 async function setup(old) {
   const pick = await w.showQuickPick(
@@ -111,7 +122,8 @@ async function setup(old) {
   let key = "";
   if (auth !== "无认证") {
     const keep =
-      old?.url === url &&
+      old &&
+      new URL(old.url).origin === new URL(url).origin &&
       old.protocol === protocol &&
       old.auth === auth &&
       old.key;
@@ -127,7 +139,7 @@ async function setup(old) {
       },
     );
     if (value === undefined) return;
-    key = value.trim() || old.key;
+    key = value.trim() || keep;
   }
   const ok = await w.showWarningMessage(
     "启用 " + model.trim() + "？",
@@ -185,17 +197,52 @@ async function activate(context) {
       }),
     );
   }
-  const decode = (s) => {
-    const x = JSON.parse(s || "null");
-    if (!x) return { profiles: [], active: null };
-    if (x.profiles) return x;
-    return {
-      profiles: [{ ...x, id: "legacy", name: new URL(x.url).host }],
-      active: "legacy",
-    };
-  };
-  let state = decode(await secrets.get(storage)),
-    profile = state.profiles.find((p) => p.id === state.active);
+  const empty = () => ({ profiles: [], active: null });
+  function decode(raw) {
+    if (raw == null) return empty();
+    const x = JSON.parse(raw);
+    const result = Array.isArray(x?.profiles)
+      ? x
+      : {
+          profiles: [{ ...x, id: "legacy", name: new URL(x.url).host }],
+          active: "legacy",
+        };
+    for (const p of result.profiles) {
+      if (
+        !p?.id ||
+        typeof p.name !== "string" ||
+        typeof p.model !== "string" ||
+        !Object.hasOwn(names, p.protocol)
+      )
+        throw Error("invalid profile");
+      endpoint(p.url, p.protocol);
+      if (p.base) new URL(p.base);
+    }
+    return result;
+  }
+  async function readConnections() {
+    let raw;
+    try {
+      raw = await secrets.get(storage);
+    } catch {
+      void w.showErrorMessage("无法读取连接数据，请检查密钥存储");
+      return empty();
+    }
+    try {
+      return decode(raw);
+    } catch {
+      void w
+        .showWarningMessage("连接数据损坏，已重置", "清除")
+        .then(async (choice) => {
+          if (choice === "清除" && (await secrets.get(storage)) === raw)
+            await secrets.delete(storage);
+        })
+        .catch(() => w.showErrorMessage("无法清除损坏的连接数据"));
+      return empty();
+    }
+  }
+  let state = empty(),
+    profile;
   let paused = globalState.get("paused", false),
     running,
     failure = "",
@@ -209,7 +256,7 @@ async function activate(context) {
     () => !!profile && !paused && ws.isTrusted && config().get("auto"),
     () => panel?.update(),
   );
-  const tests = new Set();
+  const requests = require("./requests").connectionRequests();
   const status = w.createStatusBarItem(v.StatusBarAlignment.Right, 51);
   status.command = "tabloom.menu";
   function render() {
@@ -259,12 +306,21 @@ async function activate(context) {
     running = undefined;
     cache = undefined;
     failure = "";
-    for (const ctrl of tests) ctrl.abort();
     resetNext?.();
     render();
     panel?.update();
   }
   function load(next) {
+    for (const old of state.profiles) {
+      const updated = next.profiles.find((p) => p.id === old.id);
+      if (
+        !updated ||
+        updated.key !== old.key ||
+        updated.url !== old.url ||
+        updated.modelsUrl !== old.modelsUrl
+      )
+        requests.abort(old.id);
+    }
     state = next;
     profile = state.profiles.find((p) => p.id === state.active);
     reset();
@@ -272,9 +328,15 @@ async function activate(context) {
   }
   async function persist(profiles, active) {
     const next = { profiles, active };
-    if (profiles.length) await secrets.store(storage, JSON.stringify(next));
-    else await secrets.delete(storage);
-    await load(next);
+    const removed = state.profiles
+      .filter((old) => !profiles.some((p) => p.id === old.id))
+      .map((p) => p.id);
+    await requests.removing(removed, async () => {
+      if (removed.includes(profile?.id)) reset();
+      if (profiles.length) await secrets.store(storage, JSON.stringify(next));
+      else await secrets.delete(storage);
+      await load(next);
+    });
   }
   async function save(p, approved = false) {
     if (
@@ -286,7 +348,9 @@ async function activate(context) {
           detail:
             "补全将向 " +
             p.url +
-            " 发送光标附近代码，可能产生费用。请确认地址可信。",
+            " 发送光标附近代码，可能产生费用。" +
+            (p.modelsUrl ? "\n模型列表请求将发往 " + p.modelsUrl + "。" : "") +
+            "\n请确认地址可信。",
         },
         "保存并启用",
       ))
@@ -327,13 +391,16 @@ async function activate(context) {
         try {
           return await fn(...args);
         } catch (e) {
-          w.showErrorMessage("Tabloom · " + e.message);
+          if (e.name !== "AbortError")
+            w.showErrorMessage("Tabloom · " + e.message);
         }
       }),
     );
   async function run(p, opt, ctx, ctrl) {
     try {
-      return await metrics.run(p, opt, ctx, ctrl);
+      return await requests.run(p.id, ctrl, () =>
+        metrics.run(p, opt, ctx, ctrl),
+      );
     } finally {
       render();
       panel?.update();
@@ -342,7 +409,7 @@ async function activate(context) {
   async function test(p) {
     if (!p) return panel.open();
     const ctrl = new AbortController();
-    tests.add(ctrl);
+
     const start = Date.now();
     try {
       const result = await run(
@@ -361,8 +428,8 @@ async function activate(context) {
       w.showInformationMessage(
         p.name + " · " + (Date.now() - start) + " ms · " + result.slice(0, 80),
       );
-    } finally {
-      tests.delete(ctrl);
+    } catch (e) {
+      if (!ctrl.signal.aborted || e.name !== "AbortError") throw e;
     }
   }
   async function prefs(values) {
@@ -390,6 +457,7 @@ async function activate(context) {
   }
   panel = require("./panel").dashboard({
     conflicts,
+    requests,
     state: () => state,
     stats: metrics.get,
     host:
@@ -407,13 +475,13 @@ async function activate(context) {
   });
   subscriptions.push(
     status,
+    requests,
     panel,
     {
       dispose: () => {
         stopAhead();
         running?.abort();
         resetNext?.();
-        for (const ctrl of tests) ctrl.abort();
       },
     },
     ws.onDidChangeConfiguration((e) => {
@@ -426,7 +494,7 @@ async function activate(context) {
       if (e.affectsConfiguration("tabloom.auto")) conflicts.refresh();
     }),
     secrets.onDidChange(async (e) => {
-      if (e.key === storage) load(decode(await secrets.get(storage)));
+      if (e.key === storage) await load(await readConnections());
     }),
   );
   if (v.extensions)
@@ -498,7 +566,11 @@ async function activate(context) {
   register("models", async () => {
     const p = profile;
     if (!p) return panel.open();
-    const ids = await listModels(p, undefined, options().timeout);
+    const ctrl = new AbortController();
+    const ids = await requests.run(p.id, ctrl, () =>
+      listModels(p, ctrl.signal, options().timeout),
+    );
+    if (profile !== p) return;
     const id = await w.showQuickPick(ids, {
       title: "选择 " + p.name + " 的模型",
     });
@@ -636,6 +708,7 @@ async function activate(context) {
       if (
         target !== speculative ||
         entry.doc.isClosed ||
+        excluded(entry.doc, opt) ||
         entry.doc.version !== entry.version ||
         w.activeTextEditor?.document !== entry.doc ||
         (w.activeTextEditor.selection &&
@@ -909,8 +982,7 @@ async function activate(context) {
       provider,
     ),
   );
-  render();
-  await conflicts.refresh();
+  await load(await readConnections());
 }
 function deactivate() {
   return conflicts?.shutdown();

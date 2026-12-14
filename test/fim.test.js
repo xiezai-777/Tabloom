@@ -247,6 +247,7 @@ function editor(produce) {
     },
     commands: {
       executeCommand: async (id) => {
+        if (id === "editor.action.inlineSuggest.hide") return;
         assert.equal(id, "editor.action.inlineSuggest.trigger");
         shown.push(await ask());
       },
@@ -330,3 +331,78 @@ test("new OpenAI connections default to FIM, existing chat connections stay in c
   const old = profileOf({ ...input, mode: "base" });
   assert.equal(profileOf(data, old).mode, "chat");
 });
+
+for (const finished of [false, true])
+  test(
+    "one Tab accepts accumulated text " +
+      (finished ? "after EOF" : "during generation"),
+    async () => {
+      const doc = { version: 1, offsetAt: (x) => x, positionAt: (x) => x };
+      let text = "",
+        changed,
+        accept,
+        send,
+        ctrl,
+        finish;
+      const editor = {
+        document: doc,
+        selection: { active: 0 },
+        edit: (fn) =>
+          fn({
+            insert: (pos, tail) => {
+              assert.equal(pos, text.length);
+              text += tail;
+            },
+          }),
+      };
+      const v = {
+        workspace: { onDidChangeTextDocument: (fn) => (changed = fn) },
+        window: { activeTextEditor: editor },
+        commands: {
+          registerCommand: (id, fn) => (accept = fn),
+          executeCommand: async () => {},
+        },
+        InlineCompletionItem: class {
+          constructor(t) {
+            this.insertText = t;
+          }
+        },
+        Range: class {},
+      };
+      const provider = streamingProvider(
+        v,
+        [],
+        async (d, p, c, controller, emit) => {
+          ctrl = controller;
+          send = emit;
+          emit("fib");
+          return new Promise((resolve) => {
+            finish = resolve;
+            ctrl.signal.onabort = () => resolve([]);
+          });
+        },
+      );
+      const [first] = await provider.provideInlineCompletionItems(
+        doc,
+        0,
+        {},
+        { onCancellationRequested: () => ({ dispose() {} }) },
+      );
+      send("fibonacci(n)");
+      if (finished) {
+        finish([{ insertText: "fibonacci(n)" }]);
+        await wait(15);
+      }
+      text = first.insertText;
+      doc.version++;
+      changed({
+        document: doc,
+        contentChanges: [{ text, rangeOffset: 0, rangeLength: 0 }],
+      });
+      await accept(...first.command.arguments);
+      if (!finished) assert(ctrl.signal.aborted);
+      assert.equal(text, "fibonacci(n)");
+      send("late");
+      assert.equal(text, "fibonacci(n)");
+    },
+  );

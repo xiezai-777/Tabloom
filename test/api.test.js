@@ -167,11 +167,12 @@ test("legacy chat gateway", () => {
   assert.equal(b.max_tokens, 128);
   assert.ok(!b.reasoning_effort);
 });
-async function fixture(t, outputs, protocol = "responses") {
+async function fixture(t, outputs, protocol = "responses", initial) {
   const called = [];
+  let dashboard;
   let requests = 0,
     provider,
-    stored;
+    stored = initial;
   const url = await server(t, (req, res) => {
     requests++;
     if (typeof outputs === "function") return outputs(req, res, requests);
@@ -216,7 +217,13 @@ async function fixture(t, outputs, protocol = "responses") {
       showQuickPick: async (list) =>
         list.find((x) => x.id === protocol) || list[0],
       showInputBox: async () => inputs.shift(),
-      showWarningMessage: async () => true,
+      showWarningMessage: async (text, action) => {
+        if (text === "连接数据损坏，已重置") {
+          called.push(text);
+          return action;
+        }
+        return true;
+      },
       showInformationMessage: async () => undefined,
     },
     StatusBarAlignment: { Right: 1 },
@@ -243,7 +250,12 @@ async function fixture(t, outputs, protocol = "responses") {
     id === "vscode"
       ? vscode
       : id === "./panel"
-        ? { dashboard: () => ({ update() {}, open() {} }) }
+        ? {
+            dashboard: (api) => {
+              dashboard = api;
+              return { update() {}, open() {} };
+            },
+          }
         : id === "./next"
           ? { installNext: () => () => {} }
           : id.startsWith(".")
@@ -255,6 +267,10 @@ async function fixture(t, outputs, protocol = "responses") {
     secrets: {
       get: () => stored,
       store: (_, s) => (stored = s),
+      delete: () => {
+        stored = undefined;
+        called.push("cleared");
+      },
       onDidChange: () => {},
     },
     globalState: { get: () => false, update: () => {} },
@@ -279,6 +295,7 @@ async function fixture(t, outputs, protocol = "responses") {
   assert.equal(JSON.parse(stored).profiles[0].model, "demo");
   return {
     doc,
+    dashboard,
     provider,
     vscode,
     commands,
@@ -485,6 +502,7 @@ test("VS Code FIM: first token before EOF, coalesced refresh and immediate cache
   let updated;
   const refreshed = new Promise((r) => (updated = r));
   fx.vscode.commands.executeCommand = async (id) => {
+    if (id === "editor.action.inlineSuggest.hide") return;
     assert.equal(id, "editor.action.inlineSuggest.trigger");
     updated((await fx.ask())[0].insertText);
   };
@@ -538,4 +556,105 @@ test("VS Code FIM: new keystroke closes streaming HTTP request and suppresses pe
   ]);
   await new Promise((r) => setTimeout(r, 90));
   assert(!fx.called.includes("editor.action.inlineSuggest.trigger"));
+});
+test("corrupt storage still registers commands, offers cleanup and allows a new setup", async (t) => {
+  for (const initial of ["{bad", '{"profiles":[null]}', '{"profiles":true}']) {
+    const fx = await fixture(t, undefined, "responses", initial);
+    assert(fx.called.includes("连接数据损坏，已重置"));
+    assert(fx.called.includes("cleared"));
+    assert.equal(typeof fx.commands["tabloom.panel"], "function");
+    assert.equal((await fx.ask())[0].insertText, "a + b");
+  }
+});
+
+test("sensitive paths are skipped before reading the cursor or other open files", async (t) => {
+  const fx = await fixture(t);
+  const paths = [
+    "credentials.json",
+    ".git/config",
+    "User/settings.json",
+    "User/profiles/x/settings.json",
+    "Machine/settings.json",
+    ".aws/credentials",
+    ".envrc",
+    "key.key",
+    "id_rsa",
+    "id_rsa.backup",
+    ".ssh/sub/config",
+    "client.p12",
+    "client.pfx",
+    ".npmrc",
+    ".env.local",
+    "private.pem",
+    "C:\\a\\.SSH\\my.key.pub",
+  ];
+  const fail = () => assert.fail("sensitive document read");
+  const original = fx.doc.getText;
+  fx.doc.getText = fail;
+  for (const path of paths) {
+    fx.doc.fileName = path;
+    assert.deepEqual(await fx.ask(), []);
+  }
+  assert.equal(fx.requests, 0);
+  Object.assign(fx.doc, {
+    fileName: "src/main.js",
+    uri: { scheme: "file" },
+    getText: original,
+    lineCount: 1,
+    lineAt: () => ({ text: "return ;" }),
+  });
+  fx.vscode.workspace.getWorkspaceFolder = () => ({ uri: "root" });
+  fx.vscode.workspace.textDocuments = paths.map((fileName) => ({
+    ...fx.doc,
+    fileName,
+    uri: { scheme: "file" },
+    lineAt: fail,
+    getText: fail,
+  }));
+  fx.settings.crossFile = fx.settings.style = true;
+  assert.equal((await fx.ask())[0].insertText, "a + b");
+});
+test("delete aborts model list, benchmark, connection test and inline HTTP for that id", async (t) => {
+  let count = 0,
+    closed = 0,
+    received,
+    disconnected;
+  const started = new Promise((r) => (received = r)),
+    stopped = new Promise((r) => (disconnected = r));
+  const fx = await fixture(t, (req, res) => {
+    if (++count === 4) received();
+    res.on("close", () => {
+      if (++closed === 4) disconnected();
+    });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.write("{");
+  });
+  const api = fx.dashboard,
+    p = api.state().profiles[0],
+    other = new AbortController();
+  const { benchmark } = require("../latency");
+  const speed = new AbortController();
+  const separate = api.requests.run("another", other, () => stopped);
+  const pending = Promise.allSettled([
+    fx.ask(),
+    api.test(p),
+    fx.commands["tabloom.models"](),
+    api.requests.run(p.id, speed, () =>
+      benchmark(p, fx.settings, speed.signal, () => {}),
+    ),
+  ]);
+  const timeout = new Promise(
+    (_, reject) =>
+      (AbortSignal.timeout(2000).onabort = () =>
+        reject(Error("not cancelled"))),
+  );
+  await Promise.race([started, timeout]);
+  await api.remove(p);
+  await Promise.race([stopped, timeout]);
+  await pending;
+  await separate;
+  assert.equal(count, 4);
+  assert.equal(closed, 4);
+  assert(!other.signal.aborted);
+  assert.equal(api.state().profiles.length, 0);
 });

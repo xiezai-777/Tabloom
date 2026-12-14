@@ -1,4 +1,5 @@
 "use strict";
+const { readJSON } = require("./response");
 const { endpoint, build, httpFailure, networkFailure } = require("./api");
 const { measure } = require("./latency");
 const { randomUUID } = require("node:crypto");
@@ -44,7 +45,13 @@ function urls(input) {
     if (!/^\/(?!\/)[a-zA-Z0-9_.~%/-]+$/.test(modelsPath))
       throw Error("请填写以 / 开头的同站模型路径");
     list.pathname = modelsPath;
-  } else if (protocol === "ollama")
+  } else if (
+    fim &&
+    u.origin === "https://api.deepseek.com" &&
+    u.pathname.startsWith("/beta/")
+  )
+    list.pathname = "/models";
+  else if (protocol === "ollama")
     list.pathname = u.pathname.replace(/\/generate\/?$/, "") + "/tags";
   else
     list.pathname =
@@ -65,18 +72,13 @@ function profileOf(data, prev) {
     throw Error("请检查认证方式");
   const same =
     prev &&
-    (prev.url === url ||
-      (prev.base &&
-        new URL(prev.base).href === new URL(data.base).href &&
-        addressMode(prev) === "base" &&
-        addressMode(data) === "base" &&
-        new URL(prev.url).origin === new URL(url).origin)) &&
+    new URL(prev.url).origin === new URL(url).origin &&
     prev.auth === auth &&
     prev.protocol === data.protocol;
   const key =
     auth === "无认证" ? "" : data.key?.trim() || (same ? prev.key : "");
   if (!key && auth !== "无认证")
-    throw Error("请填写 API Key，变更地址、协议或认证后需重新输入");
+    throw Error("请填写 API Key，跨源或变更协议、认证后需重新输入");
   if (/[\r\n]/.test(key)) throw Error("密钥包含换行");
   const model = data.model?.trim() || "";
   const fastModel = data.fastModel?.trim() || "";
@@ -124,16 +126,28 @@ function publicInfo(p) {
     hasQuery: !!new URL(p.url).search,
   };
 }
-async function listModels(p, signal, timeout = 30) {
-  const url = new URL(
-    p.modelsUrl ||
-      urls({ protocol: p.protocol, mode: "exact", base: p.url }).modelsUrl,
+function modelEndpoint(p) {
+  const u = new URL(p.url);
+  if (
+    isFim(p) &&
+    u.origin === "https://api.deepseek.com" &&
+    u.pathname.startsWith("/beta/") &&
+    !p.modelsPath &&
+    (!p.modelsUrl || p.modelsUrl === u.origin + "/beta/models")
+  )
+    return u.origin + "/models";
+  return (
+    p.modelsUrl || urls({ ...p, addressMode: "exact", base: p.url }).modelsUrl
   );
+}
+async function listModels(p, signal, timeout = 30) {
+  const url = new URL(modelEndpoint(p));
   if (url.origin !== new URL(p.url).origin)
     throw Error("模型地址必须与补全地址同源");
   const headers = build(p, {}, {}).headers;
   headers.accept = "application/json";
   delete headers["content-type"];
+  const budget = { left: 1024 * 1024 };
   const ids = new Set(),
     timer = AbortSignal.timeout(timeout * 1000);
   const combined = signal ? AbortSignal.any([signal, timer]) : timer;
@@ -148,7 +162,7 @@ async function listModels(p, signal, timeout = 30) {
         await r.body?.cancel();
         throw Error("模型列表 " + httpFailure(r.status).message);
       }
-      const json = await r.json(),
+      const json = await readJSON(r, budget),
         rows = Array.isArray(json)
           ? json
           : json?.data?.models || json?.data || json?.models;
@@ -173,6 +187,7 @@ async function listModels(p, signal, timeout = 30) {
       url.searchParams.set("after_id", json.last_id);
     }
   } catch (e) {
+    signal?.throwIfAborted();
     if (combined.aborted) throw Error("列表请求已取消或超时");
     if (e instanceof TypeError) throw networkFailure(e);
     if (e instanceof SyntaxError) throw Error("无法连接或模型列表格式不兼容");
@@ -278,6 +293,7 @@ function parseEdit(raw, ctx) {
     return { line: row.line, before: row.text, after: edit.after };
 }
 module.exports = {
+  modelEndpoint,
   urls,
   profileOf,
   publicInfo,
