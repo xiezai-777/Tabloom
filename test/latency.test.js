@@ -171,3 +171,10 @@ test("diagnostics identify timeout phase; cancelled requests do not count as fai
     { name: "AbortError" },
   );
 });
+test("intentional empty inline responses do not appear as connection errors",async t=>{
+ const url=await serve(t,(_,res)=>res.end(JSON.stringify({choices:[{text:""}]})));
+ const m=measurements(),profile={...p,url};
+ await m.run(profile,{...opt,interactive:true},ctx,new AbortController());
+ assert.equal(m.get(profile).ok,0);
+ assert.equal(m.get(profile).failure,undefined);
+});
