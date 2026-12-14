@@ -8,7 +8,7 @@ Use your own API or local Ollama for inline completion in VS Code. Press `Tab` t
 
 [中文](#中文) · [English](#english) · [功能演示 / Demos](#功能演示--demos) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
 
-首图实录使用本机转发至 DeepSeek 官方 FIM，已剪短等待时间。下方多行编辑与面板演示使用模拟响应。
+首图实录使用本机转发至 DeepSeek 官方 FIM，已剪短等待时间。多行编辑与面板演示使用模拟响应。
 
 The first clip uses the official DeepSeek FIM API via a local relay, with wait time shortened. The next-edit and dashboard examples below use simulated responses.
 
@@ -83,6 +83,14 @@ Try `deepseek-flash` for official DeepSeek FIM or an installed coding model for 
 Session counters stay local to each connection. Time to ready includes debounce and ends at handoff to the editor, before rendering. Acceptance uses suggestion batches returned to the editor. On-demand counts exclude prefetch, benchmarks and next edits. They do not measure billing.
 
 ## 功能演示 / Demos
+
+### 插入高亮 / Insertion highlight
+
+按 `Tab` 接受灰字建议，蓝色背景会标出新增代码并逐渐淡出。动图截自 1.4.3 演示，高亮段为半速回放。
+
+Press `Tab` to accept the suggestion. A blue highlight briefly marks the inserted code and fades out. From the 1.4.3 demo, with the highlight shown at half speed.
+
+![灰字预览、Tab 接受与高亮淡出 / Preview, accept and fade](.github/demos/tabloom-highlight.gif)
 
 ### 下一处编辑 / Next edit
 
