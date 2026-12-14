@@ -92,12 +92,6 @@ function dashboard(api) {
     });
     page.webview.html = read("panel.html")
       .replaceAll("NONCE", nonce)
-      .replace(
-        "ICONDATA",
-        fs
-          .readFileSync(path.join(__dirname, "media", "icon.png"))
-          .toString("base64"),
-      )
       .replace("/*STYLE*/", () => read("panel.css"))
       .replace("/*SCRIPT*/", () => read("panel.js"));
   }

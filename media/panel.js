@@ -16,7 +16,6 @@ const data = () => ({
   base: $("base").value,
   auth: $("auth").value,
   protocol: $("protocol").value,
-  key: $("key").value,
   model: $("model").value,
   mode: $("exact").checked ? "exact" : "base",
   modelsPath: $("modelsPath").value.trim(),
@@ -41,23 +40,13 @@ function hint(text, error = false) {
 }
 let testing = false;
 const paths = {
-  spark:
-    "M10 3l2.4 6.6L19 12l-6.6 2.4L10 21l-2.4-6.6L1 12l6.6-2.4zM19 1v6m-3-3h6",
-  plug: "M9 2v6m6-6v6M5 8h14M6 8v3a6 6 0 0 0 12 0V8m-6 9v5",
-  sliders: "M3 7h5m4 0h9M3 17h9m4 0h5M8 4v6h4V4zM12 14v6h4v-6z",
   plus: "M5 12h14M12 5v14",
-  activity: "M2 12h5l3-9 4 18 3-9h5",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7",
-  link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
-  key: "M14 14a6 6 0 1 0-4-4L3 17v4h4l1-3h3zM16 8h.1",
   refresh:
     "M21 10a9 9 0 0 0-16-4L3 9m0-6v6h6m-6 5a9 9 0 0 0 16 4l2-3m0 6v-6h-6",
   box: "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5",
   down: "m6 9 6 6 6-6",
   pulse: "M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9zm-2 5 6 4-6 4z",
-  check: "m4 12 5 5L20 6",
-  bolt: "M14 2 4 14h7l-1 8 10-12h-7z",
-  shield: "M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5",
   ollama: "M3 4h18v13H3zM8 21h8m-4-4v4M7 9l2 2-2 2m5 0h4",
   messages: "M4 4h16v13H10l-6 4zM8 9h8m-8 4h5",
   responses: "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10",
@@ -114,7 +103,7 @@ function plot(values) {
   const c = canvas.getContext("2d"),
     { width: w, height: h } = canvas;
   const color = getComputedStyle(document.body)
-    .getPropertyValue("--mint")
+    .getPropertyValue("--chart")
     .trim();
   c.clearRect(0, 0, w, h);
   c.strokeStyle = color;
@@ -144,10 +133,12 @@ function plot(values) {
   line.lineTo(8, h);
   line.closePath();
   const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, color + "58");
-  g.addColorStop(1, color + "00");
+  g.addColorStop(0, color);
+  g.addColorStop(1, "transparent");
+  c.globalAlpha = 0.2;
   c.fillStyle = g;
   c.fill(line);
+  c.globalAlpha = 1;
   c.fillStyle = color;
   c.beginPath();
   c.arc(...pts.at(-1), 6, 0, 2 * Math.PI);
@@ -169,6 +160,7 @@ function render() {
   for (const p of profiles) {
     const btn = el("button", "");
     btn.className = "entry" + (p.id === id ? " active" : "");
+    btn.setAttribute("aria-pressed", String(p.id === id));
     const symbol = el("span", "");
     symbol.className = "symbol " + p.protocol;
     symbol.append(icon(p.protocol));
@@ -445,6 +437,6 @@ window.addEventListener("message", ({ data: m }) => {
 });
 new MutationObserver(() => render()).observe(document.body, {
   attributes: true,
-  attributeFilter: ["class"],
+  attributeFilter: ["class", "style", "data-vscode-theme-id"],
 });
 post("ready");

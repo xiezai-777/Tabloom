@@ -4,7 +4,7 @@
   "description": "连接 Ollama、OpenAI Responses、Chat Completions 或 Anthropic Messages，自动获取模型，提供行内补全和下一处编辑预测。",
   "publisher": "tabloom-local",
   "license": "MIT",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "engines": {
     "vscode": "^1.96.0"
   },
