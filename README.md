@@ -1,5 +1,9 @@
 # Tabloom
 
+写下注释，按 `Tab` 补全整个函数。 · Write a comment, then press `Tab` to accept the full function.
+
+![根据注释生成 JavaScript 去重函数 / Generating a JavaScript deduplication function](.github/demos/tabloom-comment.gif)
+
 [中文](#中文) · [English](#english) · [功能演示 / Demos](#功能演示--demos) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
 
 ## 中文
@@ -69,14 +73,6 @@ If FIM returns HTTP 400 or 404, check that both the model and the endpoint suppo
 For hosted APIs, try a Flash model first. For local use, try a 3B Qwen model. Compare latency on your own code before choosing a larger general-purpose model.
 
 ## 功能演示 / Demos
-
-### 注释生成代码 / Comment to code
-
-写下注释，说明要按 ID 去重并保留最新记录。换行后，按 `Tab` 接受整个函数。
-
-Describe how to keep the newest record for each ID, start a new line, then press `Tab` to accept the full function.
-
-![根据注释生成 JavaScript 去重函数 / Generating a JavaScript deduplication function](.github/demos/tabloom-comment.gif)
 
 ### 插入高亮 / Insertion highlight
 
