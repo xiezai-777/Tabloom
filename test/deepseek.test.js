@@ -127,6 +127,8 @@ test("only the official DeepSeek Chat API switches token fields", () => {
     const chat = nextEditProfile(p);
     assert.equal(chat.url, new URL(base).origin + "/v1/chat/completions");
     assert.equal(packet(chat, edit).max_completion_tokens, 96);
+    assert.equal(packet(chat, edit).thinking, undefined);
+    assert.equal(packet({ ...chat, compat: true }, code).thinking, undefined);
     assert.equal(packet({ ...chat, compat: true }, edit).max_tokens, 96);
   }
 });

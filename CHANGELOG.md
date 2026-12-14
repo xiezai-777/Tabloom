@@ -1,3 +1,15 @@
+# Tabloom 1.4.3
+
+- 修复第三方网关因模型名含 DeepSeek 而收到额外推理参数、可能返回 HTTP 400 的问题。仅对官方 `https://api.deepseek.com` 自动设置 DeepSeek 参数。
+- 新增四段中英文动图演示，展示注释生成代码、插入高亮、下一处编辑和连接延迟。
+
+## English
+
+- Fix potential HTTP 400 errors on gateways by applying DeepSeek reasoning defaults only to the official API, regardless of model name.
+- Add four captioned demos to the README and Marketplace overview.
+
+[查看四段演示 / Watch the four demos](https://github.com/xiezai-777/Tabloom#功能演示--demos)
+
 # Tabloom 1.4.2
 
 - DeepSeek 官方 FIM 支持直接填写根地址或 /v1，自动使用 /beta/completions，模型列表使用 /models。

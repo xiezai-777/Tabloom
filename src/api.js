@@ -45,10 +45,7 @@ function build(p, opt, context) {
       prefix: context.prefix?.slice(-4000),
       suffix: context.suffix?.slice(0, 1000),
     };
-  // Gateways often prefix the model with a provider namespace.
-  const deepSeek =
-    /deep[ _-]?seek/i.test(model || "") ||
-    /^https:\/\/(?:[a-z0-9-]+\.)*deepseek\.com(?=[:/]|$)/i.test(p.url || "");
+  const deepSeek = p.url?.startsWith(deepSeekOrigin + "/");
   const headers = {
     "content-type": "application/json",
     accept: opt.stream
@@ -120,7 +117,7 @@ function build(p, opt, context) {
     } else {
       body.messages.unshift({ role: "system", content: system });
       body[
-        p.compat || opt.legacyTokens || p.url?.startsWith(deepSeekOrigin + "/")
+        p.compat || opt.legacyTokens || deepSeek
           ? "max_tokens"
           : "max_completion_tokens"
       ] = opt.maxTokens;

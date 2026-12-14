@@ -30,21 +30,18 @@ async function serve(t, handle) {
   return "http://127.0.0.1:" + server.address().port;
 }
 for (const protocol of ["responses", "chat", "messages", "ollama"]) {
-  test("DeepSeek always disables thinking: " + protocol, () => {
+  test("gateway parameters are independent of DeepSeek model names: " + protocol, () => {
+    const url = "https://gateway.example/v1";
     for (const task of [ctx, { task: "next-edit" }])
-      for (const model of [
-        "DeepSeekV4.1Flash",
-        "deepseek/deepseek-v4-pro",
-        "deepseek-r1:7b",
-      ]) {
-        const body = JSON.parse(
-          build({ protocol, model }, { ...opt, reasoning: "high" }, task).body,
-        );
-        assert.equal(body.reasoning_effort, undefined);
-        if (protocol === "responses")
-          assert.deepEqual(body.reasoning, { effort: "none" });
-        else if (protocol === "ollama") assert.equal(body.think, false);
-        else assert.deepEqual(body.thinking, { type: "disabled" });
+      for (const options of [opt, { ...opt, reasoning: "high" }]) {
+        const parameters = (model) => {
+          const body = JSON.parse(build({ protocol, model, url }, options, task).body);
+          delete body.model;
+          return body;
+        };
+        const expected = parameters("primary");
+        for (const model of ["DeepSeekV4.1Flash", "deepseek/deepseek-v4-pro", "deepseek-r1:7b"])
+          assert.deepEqual(parameters(model), expected);
       }
   });
 }
@@ -131,7 +128,7 @@ test("benchmark uses short examples and ends at first SSE code line without wait
   assert.equal(requests.length, 3);
   assert(
     requests.every(
-      (r) => r.model === p.fastModel && r.thinking.type === "disabled",
+      (r) => r.model === p.fastModel && !("thinking" in r),
     ),
   );
   assert(
