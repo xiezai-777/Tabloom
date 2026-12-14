@@ -12,6 +12,7 @@ function scheduler(
   subscriptions,
   {
     conn,
+    usage,
     memory,
     options,
     config,
@@ -249,6 +250,7 @@ function scheduler(
                   once: true,
                 });
                 try {
+                  timing.tracker?.request();
                   return await run(
                     p,
                     {
@@ -322,6 +324,7 @@ function scheduler(
     },
     triggers,
     effects,
+    () => conn.profile && usage.start(conn.profile),
   );
 
   function clear() {

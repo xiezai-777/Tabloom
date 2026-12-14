@@ -257,6 +257,13 @@ function render() {
   document.querySelector(".metrics").hidden = !item;
   const s = item?.stats;
   speedUI(item);
+  const u=s?.usage;
+  $("usage").textContent=u?[
+    tr("停键至建议就绪 P50 / P95 ")+(u.p50==null?"—":u.p50+" / "+u.p95+" ms"),
+    tr("采纳 ")+u.accepted+" / "+u.ready+" ("+(u.ready?Math.round(u.accepted*100/u.ready)+"%":"—")+")",
+    u.chars+tr(" 个字符"),
+    tr("每次采纳的按需请求 ")+(u.accepted?(u.calls/u.accepted).toFixed(2):"—"),
+  ].join("  ·  "):"";
   const problem = s?.failure;
   $("lastFailure").hidden = !problem;
   $("lastFailure").textContent = problem

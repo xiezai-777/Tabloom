@@ -43,7 +43,14 @@ function recentCompletions() {
 
 // VS Code consumes one result per provider call. Return the first usable token
 // immediately, then let refresh calls read snapshots without starting another fetch.
-function streamingProvider(v, subscriptions, produce, triggers, effects) {
+function streamingProvider(
+  v,
+  subscriptions,
+  produce,
+  triggers,
+  effects,
+  track,
+) {
   const w = v.window;
   let current,
     completed,
@@ -89,6 +96,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
           job.doc,
           job.offset + insertedLength(job.doc, item.insertText),
         );
+        job.tracker?.accept(item.insertText);
         highlight(editor, job.offset, committed.offset);
         const feedback = item.command?.arguments?.[2];
         if (feedback)
@@ -123,6 +131,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
     // A model can finish before VS Code applies the final trigger.
     completed = job.items?.length
       ? {
+          tracker: job.tracker,
           id: job.id,
           doc: job.doc,
           offset: job.offset,
@@ -152,6 +161,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
             (!a.final && !a.text.startsWith(shown))
           )
             return;
+          a.tracker?.accept(shown);
           markCommit(a.doc, a.end);
           highlight(editor, a.start, a.end);
         },
@@ -249,6 +259,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         doc: e.document,
         version: e.document.version,
         start: change.rangeOffset,
+        tracker: job.tracker,
         inserted: change.text.replace(/\r\n/g, "\n"),
         end: change.rangeOffset + change.text.length,
         final: job.final,
@@ -287,6 +298,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
       if (token.isCancellationRequested) return [];
       const offset = doc.offsetAt(pos);
       const timing = triggers?.consume(doc) || {};
+      const started = Date.now() - (timing.elapsed || 0);
       const auto =
         timing.forcing ||
         ctx.triggerKind === (v.InlineCompletionTriggerKind?.Automatic ?? 1);
@@ -347,6 +359,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         resolve = r;
       });
       const job = (current = {
+        tracker: track?.(),
         id: ++serial,
         auto,
         doc,
@@ -378,7 +391,7 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         if (!valid(job)) return cancel(job);
         if (!job.items) {
           // Cached and non-streaming results have no emit() snapshot.
-          if (effects?.motion && items.length) {
+          if ((effects?.motion || job.tracker) && items.length) {
             for (const item of items)
               item.command = acceptCommand(
                 item.insertText,
@@ -409,10 +422,11 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
           refresh(job);
         } else if (gap !== job && !job.timer && !job.refreshing) retire(job);
       };
-      produce(doc, pos, ctx, controller, emit, { ...timing, auto }).then(
-        finish,
-        () => finish([]),
-      );
+      produce(doc, pos, ctx, controller, emit, {
+        ...timing,
+        auto,
+        tracker: job.tracker,
+      }).then(finish, () => finish([]));
       const result = await first;
       const visibleItems =
         token.isCancellationRequested ||
@@ -420,6 +434,12 @@ function streamingProvider(v, subscriptions, produce, triggers, effects) {
         doc.version !== job.version
           ? []
           : visible(job.items || result);
+      if (visibleItems.length)
+        job.tracker?.ready(
+          auto && !timing.opened && timing.elapsed != null
+            ? Date.now() - started
+            : undefined,
+        );
       job.presented = selected ? undefined : visibleItems[0];
       return visibleItems;
     },

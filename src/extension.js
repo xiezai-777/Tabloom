@@ -15,6 +15,7 @@ async function activate(context) {
 
   const { measurements, nextEditProfile } = require("./services");
   const metrics = measurements();
+  const usage = require("./usage").usage();
 
   const requests = require("./requests").connectionRequests();
   const conn = require("./connections").connections(v, context, requests, {
@@ -23,6 +24,7 @@ async function activate(context) {
     refresh: () => conflicts.refresh(),
     removed: () => {
       metrics.clear();
+      usage.clear();
       panel.update("init");
     },
   });
@@ -95,7 +97,7 @@ async function activate(context) {
     conflicts,
     requests,
     state: () => conn.state,
-    stats: metrics.get,
+    stats: (p) => ({ ...metrics.get(p), usage: usage.snapshot(p) }),
     effects,
     host:
       context.extension?.extensionKind === v.ExtensionKind?.Workspace &&
@@ -186,6 +188,7 @@ async function activate(context) {
     },
   });
   const completion = require("./scheduler").scheduler(v, subscriptions, {
+    usage,
     conn,
     memory,
     options,

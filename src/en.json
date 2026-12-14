@@ -336,5 +336,9 @@
   "。": ".",
   "？": "?",
   " ms，": " ms, ",
-  " tokens，": " tokens, "
+  " tokens，": " tokens, ",
+  "停键至建议就绪 P50 / P95 ": "Edit to ready P50 / P95 ",
+  "采纳 ": "Accepted ",
+  " 个字符": " characters",
+  "每次采纳的按需请求 ": "On-demand calls per acceptance "
 }
