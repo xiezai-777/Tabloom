@@ -420,3 +420,32 @@ test("Python bodies with only the first line trimmed keep subsequent indentation
   const body = "pivot = arr[0]\n    if pivot:\n        return arr";
   assert.equal(clean(body, python, 3), "\n    " + body);
 });
+test("one-line streaming skips echoed comments and declarations before stopping", async (t) => {
+  const url = await server(t, (req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    for (const delta of [
+      "// 加一\n",
+      "function inc(n) {\n",
+      "  return n + 1;\n",
+    ])
+      res.write(
+        "data: " +
+          JSON.stringify({ type: "response.output_text.delta", delta }) +
+          "\n\n",
+      );
+  });
+  const context = {
+    language: "javascript",
+    prefix: "// 加一\nfunction inc(n) {\n  ",
+    suffix: "\n}",
+  };
+  assert.equal(
+    await complete(
+      { url, protocol: "responses", model: "demo" },
+      { ...options, maxLines: 1 },
+      context,
+      new AbortController(),
+    ),
+    "return n + 1;",
+  );
+});

@@ -31,6 +31,7 @@ function snippets(doc, docs, folder, excluded, prefix, suffix, limit = 1600) {
     ),
   );
   if (!clues.size) return [];
+  const nearby = new Set(tokens(prefix.slice(-160)));
   const items = [];
   for (const other of docs) {
     if (
@@ -50,6 +51,14 @@ function snippets(doc, docs, folder, excluded, prefix, suffix, limit = 1600) {
       let score = 0;
       for (const word of new Set(tokens(text)))
         if (clues.has(word)) score += word.length;
+      const name =
+        text.match(
+          /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?|def|fn|func)\s+([\w$]+)/,
+        )?.[1] ||
+        text.match(
+          /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*=.*=>/,
+        )?.[1];
+      if (name && clues.has(name)) score += nearby.has(name) ? 1000 : 500;
       if (score > best) {
         best = score;
         center = i;

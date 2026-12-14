@@ -203,33 +203,25 @@ function pythonBody(text, header, style) {
   );
 }
 
+const { stripEcho, stripSuffix, plausible } = require("./quality");
+
 function clean(raw, ctx, limit) {
   let s = raw
     .replace(/\r\n?/g, "\n")
     .replace(/^\s*\x60{3}[^\n]*\n/, "")
     .replace(/\n?\x60{3}\s*$/, "");
-  const pre = ctx.prefix.split(/\r?\n/).pop();
-  if (pre.trim() && pre.length >= 3 && s.startsWith(pre))
-    s = s.slice(pre.length);
-  else if (pre && !pre.trim() && s.startsWith(pre)) s = s.slice(pre.length);
+  s = stripEcho(s, ctx.prefix);
   const tail = ctx.suffix.replace(/\r\n?/g, "\n");
-  if (tail.trim().length >= 3 && s.includes(tail))
-    s = s.slice(0, s.indexOf(tail));
   const header = pythonHeader(ctx);
   if (header) s = pythonBody(s, header, ctx.style);
+  const leading = s.match(/^(?:[ \t]*\n)+/)?.[0].match(/\n/g).length || 0;
   s = s
     .split("\n")
-    .slice(0, header ? limit + 1 : limit)
+    .slice(0, limit + leading)
     .join("\n")
     .trimEnd();
-  for (let n = Math.min(s.length, tail.length); n > 0; n--) {
-    const part = tail.slice(0, n);
-    if (s.endsWith(part) && (n >= 3 || /^[)\]};,>'"]+$/.test(part))) {
-      s = s.slice(0, -n);
-      break;
-    }
-  }
-  return s.trim() ? s : "";
+  s = stripSuffix(s, tail, ctx);
+  return s.trim() && plausible(s, ctx) ? s : "";
 }
 
 function httpFailure(status) {
@@ -308,7 +300,6 @@ async function complete(
       (p.protocol === "ollama" &&
         opt.stream &&
         !/event-stream|application\/json/i.test(mime));
-    const header = pythonHeader(ctx);
     if (ndjson || /event-stream/i.test(mime)) {
       for await (const event of events(res.body, ndjson)) {
         if (!event.trim()) continue;
@@ -326,18 +317,11 @@ async function complete(
         if (!text && chunk) mark();
         text += chunk;
         if (ndjson && obj.done) break;
-        let content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
-        if (header) {
-          if (content.startsWith(header))
-            content = content.slice(header.length);
-          content = content.trimStart();
-        }
-        const count = (content.match(/\n/g) || []).length;
-        if (
-          (ctx.task !== "next-edit" && count >= opt.maxLines) ||
-          text.length > 32000
-        )
-          break;
+        if (text.length > 32000) break;
+        if (ctx.task === "next-edit" || !chunk.includes("\n")) continue;
+        const content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
+        const body = stripEcho(content, ctx.prefix, true).trimStart();
+        if ((body.match(/\n/g) || []).length >= opt.maxLines) break;
       }
     } else text = extract(await res.json());
     if (text) mark();
