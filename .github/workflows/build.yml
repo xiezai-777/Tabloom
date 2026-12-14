@@ -37,9 +37,6 @@ jobs:
     needs: package
     if: >-
       (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-       github.event.before == 'e13e890e795002f810453c41bf1875d8db0c77a1' &&
-       github.event.head_commit.message == 'Release Tabloom v1.4.4') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     permissions:
@@ -54,7 +51,7 @@ jobs:
           path: dist
       - name: Publish GitHub Release
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || (github.ref == 'refs/heads/main' && 'v1.4.4') || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
