@@ -245,9 +245,9 @@ function pythonBody(text, header, style) {
   );
 }
 
-const { stripEcho, stripSuffix, plausible } = require("./quality");
+const { stripEcho, stripSuffix, plausible, commentOnly } = require("./quality");
 
-function clean(raw, ctx, limit) {
+function clean(raw, ctx, limit, commentMode = false) {
   let s = raw
     .replace(/\r\n?/g, "\n")
     .replace(/^\s*\x60{3}[^\n]*\n/, "")
@@ -263,6 +263,7 @@ function clean(raw, ctx, limit) {
     .join("\n")
     .trimEnd();
   s = stripSuffix(s, tail, ctx);
+  if (commentMode && commentOnly(s, ctx.language)) return "";
   return s.trim() && plausible(s, ctx) ? s : "";
 }
 
@@ -373,7 +374,7 @@ async function complete(
           if (opt.onPartial && chunk && !/^\s*`{1,3}[^\n]*$/.test(text)) {
             const preview = opt.commentText
               ? ""
-              : clean(text, ctx, opt.maxLines);
+              : clean(text, ctx, opt.maxLines, opt.commentMode);
             if (preview) opt.onPartial(preview);
           }
         }
@@ -392,6 +393,7 @@ async function complete(
       opt.commentMode ? text : text.split(/\r?\n\r?\n/, 1)[0],
       ctx,
       opt.maxLines,
+      opt.commentMode,
     );
   } catch (e) {
     if (timedOut) throw Error(phase + tr("超时（") + opt.timeout + tr(" 秒）"));

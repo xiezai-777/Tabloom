@@ -1,7 +1,8 @@
 "use strict";
 const { tr } = require("./locale");
 const { streamingProvider } = require("./inline");
-const { isFim } = require("./modes");
+const { isFim, deepSeekFimUrl } = require("./modes");
+const { nextEditProfile } = require("./services");
 const { tune } = require("./latency");
 const { snippets } = require("./adapt");
 const { randomUUID } = require("node:crypto");
@@ -240,6 +241,10 @@ function scheduler(
               feedback = { language: doc.languageId, group: choice.group };
               opt.maxLines = choice.maxLines;
             }
+            // Only the official FIM route has a known Chat counterpart. Keep
+            // FIM context boundaries and the single-candidate request budget.
+            const target =
+              opt.commentMode && deepSeekFimUrl(p) ? nextEditProfile(p) : p;
             stopWaiting = ui.waiting(controller.signal);
             texts = await smart.generate(
               count,
@@ -253,7 +258,7 @@ function scheduler(
                 try {
                   timing.tracker?.request();
                   return await run(
-                    p,
+                    target,
                     {
                       ...opt,
                       variant,

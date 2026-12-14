@@ -825,6 +825,10 @@ test("activation repairs a saved DeepSeek connection and switches back to FIM af
   t.mock.method(global, "fetch", async (url, init) => {
     const body = JSON.parse(init.body);
     calls.push([url, !!body.messages, body.max_tokens]);
+    if (body.messages?.[0]?.content.includes("Implement the intent")) {
+      assert.equal(body.stop, undefined);
+      return Response.json({ choices: [{ message: { content: "run();" } }] });
+    }
     return Response.json({
       choices: [
         body.messages ? { message: { content: "{}" } } : { text: "answer;" },
@@ -835,8 +839,14 @@ test("activation repairs a saved DeepSeek connection and switches back to FIM af
     await fx.nextEdit({ task: "next-edit", lines: [] }, new AbortController()),
     "{}",
   );
+  const getText = fx.doc.getText;
+  fx.doc.getText = (r) => "// sum\n".slice(r.start, r.end);
+  assert.equal((await fx.ask())[0].insertText, "run();");
+  fx.doc.getText = getText;
+  fx.doc.version++;
   assert.equal((await fx.ask())[0].insertText, "answer");
   assert.deepEqual(calls, [
+    [host + "/v1/chat/completions", true, 512],
     [host + "/v1/chat/completions", true, 512],
     [host + "/beta/completions", false, 96],
   ]);
@@ -887,4 +897,33 @@ test("manual FIM requests just once even with three candidates",async t=>{
  const fx=await fixture(t,["value"],"fim");fx.settings.candidates=3;
  await fx.provider.provideInlineCompletionItems(fx.doc,7,{triggerKind:0},{onCancellationRequested:()=>({dispose(){}})});
  assert.equal(fx.requests,1);
+});
+
+test("FIM suppresses comment previews until code arrives and drops comment-only JSON", async (t) => {
+  const seen = [];
+  const url = await server(t, (req, res) => {
+    if (req.url === "/json")
+      return res.end(
+        JSON.stringify({ choices: [{ text: "// more requirements" }] }),
+      );
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const text of ["/", "/ one", "\n/", "* two", " */", "\nrun();"])
+      res.write("data: " + JSON.stringify({ choices: [{ text }] }) + "\n\n");
+    res.end("data: [DONE]\n\n");
+  });
+  for (const stream of [false, true]) {
+    const output = await complete(
+      {
+        protocol: "chat",
+        mode: "fim",
+        model: "demo",
+        url: url + (stream ? "/sse" : "/json"),
+      },
+      { ...options, commentMode: true, stream, onPartial: (s) => seen.push(s) },
+      { prefix: "// task\n", language: "javascript", suffix: "" },
+      new AbortController(),
+    );
+    assert.equal(output, stream ? "// one\n/* two */\nrun();" : "");
+  }
+  assert.deepEqual(seen, ["// one\n/* two */\nrun();"]);
 });

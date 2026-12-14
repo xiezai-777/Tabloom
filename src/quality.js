@@ -129,6 +129,47 @@ function parses(source) {
     return false;
   }
 }
+// Only consume leading comments. Stop at the first code token, including
+// strings containing comment markers. A block can span several SSE chunks.
+function commentOnly(text, language) {
+  const hash =
+    /^(python|py|ruby|shellscript|bash|powershell|perl|r|yaml|julia|php|dockerfile|makefile|elixir|coffeescript)$/.test(
+      language,
+    );
+  const dash = /^(sql|plsql|lua|haskell)$/.test(language);
+  const markup = /^(html|xml|vue|svelte|markdown)$/.test(language);
+  const slash =
+    (!hash && !dash && !/^(html|xml|css|markdown)$/.test(language)) ||
+    language === "php";
+  const block = slash || /^(css|sql|plsql)$/.test(language);
+  const markers = [];
+  if (block) markers.push(["/*", "*/"]);
+  if (markup) markers.push(["<!--", "-->"]);
+  if (language === "lua") markers.push(["--[[", "]]"]);
+  if (language === "haskell") markers.push(["{-", "-}"]);
+  if (language === "powershell") markers.push(["<#", "#>"]);
+  if (language === "julia") markers.push(["#=", "=#"]);
+  if (hash) markers.push(["#", "\n"]);
+  if (dash) markers.push(["--", "\n"]);
+  if (slash) markers.push(["//", "\n"]);
+  let i = 0;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) {
+      i++;
+      continue;
+    }
+    const marker = markers.find(([open]) => text.startsWith(open, i));
+    // A split opening delimiter (e.g. "/" then "*") is not code yet.
+    if (!marker)
+      return markers.some(([open]) => open.startsWith(text.slice(i)));
+    const [open, end] = marker;
+    const close = text.indexOf(end, i + open.length);
+    if (close < 0) return true;
+    i = close + end.length;
+  }
+  return true;
+}
+
 function plausible(text, ctx) {
   const { prefix, suffix, language } = ctx;
   if (
@@ -170,4 +211,4 @@ function plausible(text, ctx) {
   return true;
 }
 
-module.exports = { stripEcho, stripSuffix, plausible };
+module.exports = { stripEcho, stripSuffix, plausible, commentOnly };

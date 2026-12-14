@@ -30,7 +30,7 @@ Tabloom 是一款 VS Code 行内代码补全扩展。使用自己的 API 或本�
 | FIM | 在光标前后已有代码之间补写，直接发送前缀和后缀 | 新建兼容连接默认使用 FIM。内置 DeepSeek FIM、Codestral、硅基流动 Qwen-Coder 预设 |
 | Chat | 通用模型、跨文件引用、项目风格和自定义提示词 | 支持 OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama |
 
-使用 DeepSeek 官方 FIM 时，基础地址填 `https://api.deepseek.com` 即可。普通补全使用 `/beta/completions`，下一处编辑使用 `/v1/chat/completions`。
+使用 DeepSeek 官方 FIM 时，基础地址填 `https://api.deepseek.com` 即可。普通补全使用 `/beta/completions`，注释换行生成代码和下一处编辑使用 `/v1/chat/completions`。
 
 如果 FIM 返回 400 或 404，确认模型和端点都支持 FIM。仅支持聊天的服务请切换到 Chat 并填写对应地址。
 
@@ -65,7 +65,7 @@ Tabloom provides inline code completion and next-edit suggestions in VS Code usi
 | FIM | Filling a gap using the code before and after the cursor | Default for compatible new connections. Presets include DeepSeek FIM, Codestral and SiliconFlow Qwen-Coder |
 | Chat | General models, cross-file context, project style and custom prompts | OpenAI Responses, Chat Completions, Anthropic Messages and Ollama |
 
-For native DeepSeek FIM, enter `https://api.deepseek.com` as the base URL. Completions use `/beta/completions` and next edits use `/v1/chat/completions`.
+For native DeepSeek FIM, enter `https://api.deepseek.com` as the base URL. Completions use `/beta/completions` while comment-to-code and next edits use `/v1/chat/completions`.
 
 If FIM returns HTTP 400 or 404, check that both the model and the endpoint support FIM. For chat-only services, switch to Chat and use the corresponding base URL.
 

@@ -1,5 +1,6 @@
 "use strict";
 const { tr } = require("./locale");
+const REFRESH_MS = 50;
 
 // Keep the small cursor key separate from the full context used for typing reuse.
 function recentCompletions() {
@@ -192,11 +193,18 @@ function streamingProvider(
             job.doc.offsetAt(editor.selection.active) === job.offset)))
     );
   }
-  function refresh(job) {
-    if (job.timer || job.refreshing) return;
+  function refresh(job, final = false) {
+    // An in-flight trigger schedules its own follow-up with the latest snapshot.
+    if (job.refreshing || (job.timer && !final)) return;
+    if (job.timer) clearTimeout(job.timer);
+    const delay =
+      final || job.lastRefresh == null
+        ? 0
+        : Math.max(0, REFRESH_MS - (Date.now() - job.lastRefresh));
     job.timer = setTimeout(async () => {
       job.timer = undefined;
       if (!valid(job) || !w.activeTextEditor) return cancel(job);
+      job.lastRefresh = Date.now();
       job.refreshing = true;
       const snapshot = job.items;
       try {
@@ -225,7 +233,7 @@ function streamingProvider(
         job.refreshing = false;
       }
       if (!valid(job)) return cancel(job);
-      if (job.items !== snapshot) refresh(job);
+      if (job.items !== snapshot) refresh(job, job.done);
       else if (gap === job) {
         release = setTimeout(() => {
           clearGap();
@@ -233,7 +241,7 @@ function streamingProvider(
             retire(job);
         }, 70);
       } else if (job.done) retire(job);
-    }, 0);
+    }, delay);
   }
   const watch = (owner, event, fn) => {
     if (owner[event]) subscriptions.push(owner[event](fn));
@@ -425,8 +433,11 @@ function streamingProvider(
             item.command = acceptCommand(item.insertText, feedback);
           }
           job.items = items;
-          refresh(job);
-        } else if (gap !== job && !job.timer && !job.refreshing) retire(job);
+          refresh(job, true);
+        } else if (job.timer) {
+          // The last partial may already equal the final text but still be queued.
+          refresh(job, true);
+        } else if (gap !== job && !job.refreshing) retire(job);
       };
       produce(doc, pos, ctx, controller, emit, {
         ...timing,

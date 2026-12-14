@@ -610,3 +610,34 @@ test("cached candidate highlights the actual CRLF insertion without a second edi
   assert.deepEqual(flashes, [[5, 9]]);
   assert.deepEqual(feedback, [["tabloom.accepted", "id"]]);
 });
+
+for (const finalText of ["100", "revised"])
+  test(
+    "100 changes in 400 ms coalesce and EOF flushes " + finalText,
+    async (t) => {
+      t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+      let emit, finish;
+      const e = editor((d, p, c, ctrl, send) => {
+        emit = send;
+        send("first");
+        return new Promise((resolve) => (finish = resolve));
+      });
+      const tick = async (ms) => {
+        t.mock.timers.tick(ms);
+        await new Promise((resolve) => setImmediate(resolve));
+      };
+      assert.equal(await e.ask(), "first");
+      for (let i = 1; i <= 100; i++) {
+        emit(String(i));
+        await tick(4);
+      }
+      assert.equal(e.shown.length, 8);
+      assert.notEqual(e.shown.at(-1), "100");
+      finish([{ insertText: finalText }]);
+      await Promise.resolve();
+      await tick(0);
+      assert.equal(e.shown.at(-1), finalText);
+      await tick(100);
+      assert.equal(e.shown.length, 9);
+    },
+  );

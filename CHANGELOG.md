@@ -1,3 +1,13 @@
+# Tabloom 1.4.5
+
+- 流式补全的中间刷新间隔至少 50 ms，结束时立即显示最终结果，减少高速输出时的闪烁。
+- 注释换行生成代码时隐藏纯注释建议。DeepSeek 官方 FIM 连接在此场景使用 Chat 指令，普通补全和第三方网关保持原有端点。
+
+## English
+
+- Space intermediate inline refreshes at least 50 ms apart and flush the final result immediately.
+- Hide comment-only suggestions during code generation. Use Chat instructions for comment-to-code on official DeepSeek FIM connections. Regular completions and third-party endpoints keep their existing routes.
+
 # Tabloom 1.4.4
 
 - 新图标和中英文界面。面板版本随扩展更新，官方 DeepSeek 旧预设迁移到 `deepseek-flash`。

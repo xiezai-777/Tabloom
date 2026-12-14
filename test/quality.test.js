@@ -141,3 +141,31 @@ test("select arrow functions and Python definitions ahead of usage", () => {
     );
   }
 });
+
+test("comment-to-code skips only comments, respecting language and the displayed line limit", () => {
+  for (const [language, comment] of [
+    ["javascript", "/* first */ // second\n\n/** unfinished"],
+    ["typescript", "  // note\n/* a\nb */"],
+    ["python", "# todo\n  # second"],
+    ["sql", "-- todo\n/* more */"],
+    ["lua", "--[[a\nb]]"],
+    ["html", "<!-- a\nb -->"],
+    ["powershell", "<# block\nend #>"],
+  ]) {
+    assert.equal(
+      clean(comment, { language, prefix: "", suffix: "" }, 12, true),
+      "",
+    );
+  }
+  const js = { language: "javascript", prefix: "// task\n", suffix: "" };
+  assert.equal(clean("// note", js, 2), "// note");
+  assert.equal(clean("// note\nrun();", js, 1, true), "");
+  for (const text of ["/* note */ run();", 'const x = "//";', "--count;"])
+    assert.equal(clean(text, js, 2, true), text);
+  for (const [language, text] of [
+    ["cpp", "#include <map>"],
+    ["python", "x = 5 // 2"],
+    ["css", "#app {}"],
+  ])
+    assert.equal(clean(text, { ...js, language }, 2, true), text);
+});
