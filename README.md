@@ -1,10 +1,14 @@
 # Tabloom
 
-写下注释，按 `Tab` 补全整个函数。 · Write a comment, then press `Tab` to accept the full function.
+用自己的 API 或本地 Ollama，在 VS Code 里补全代码。按 `Tab` 接受当前建议。
 
-![根据注释生成 JavaScript 去重函数 / Generating a JavaScript deduplication function](.github/demos/tabloom-comment.gif)
+Use your own API or local Ollama for inline completion in VS Code. Press `Tab` to accept what you see.
+
+![计算已支付订单总额 / Sum paid orders](.github/demos/tabloom-comment.gif)
 
 [中文](#中文) · [English](#english) · [功能演示 / Demos](#功能演示--demos) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
+
+演示使用 Tabloom 1.4.4 与本地模拟响应。 · Recorded with Tabloom 1.4.4 and simulated local responses.
 
 ## 中文
 
@@ -34,10 +38,12 @@ Tabloom 是一款 VS Code 行内代码补全扩展。使用自己的 API 或本�
 - **流式补全**　建议随响应更新。生成中按 `Tab` 接受已显示的内容并停止请求，继续输入会取消旧请求。
 - **低延迟补全**　可指定快速模型处理日常单行补全，手动触发和注释生成代码使用主模型。面板分别统计 FIM 和 Chat 的首字及总耗时。
 - **代码上下文**　可启用跨文件上下文、项目风格识别和按语言学习补全长度。注释内默认只续写文本，换行生成代码可独立开关。
-- **下一处编辑**　改名后可预览下一处替换，确认后才写入文件。需要支持指令的模型和端点。
+- **下一处编辑**　按快捷键预测，Tab 跳转，再按 Tab 应用，Esc 取消。悬停查看完整建议。最多修改连续 12 行，原文变化即取消。需要支持指令的模型和端点。
 - **排查自动触发**　打开「输出」并选择「Tabloom · 补全触发」，查看跳过请求的原因。
 
-> 如果你是API用户，务必使用DeepSeekV4.1Flash这类Flash模型，有条件的情况下，可以本地部署一个Qwen3B模型使用，最好不要使用GPT系列模型，在代码补全时响应通常会较慢
+DeepSeek 官方 FIM 可从 `deepseek-flash` 开始，本地可在 Ollama 选择已安装的代码模型。原生 FIM 每次只请求一个候选。注释生成与下一处编辑使用独立的 `tabloom.commentTokens` 预算，默认 512。
+
+面板按连接在本地统计本次会话。就绪耗时从输入到交给编辑器，含等待时间，未计屏幕绘制。采纳率以交给编辑器的建议批次为分母。按需请求不含预取、测速和下一处编辑，不能用于结算。
 
 ## English
 
@@ -46,9 +52,9 @@ Tabloom provides inline code completion and next-edit suggestions in VS Code usi
 ### Quick start
 
 1. Search for `xieshzai233.tabloom` in Extensions or install the VSIX from Releases.
-2. Press `F1` and search for **Tabloom Dashboard**. Pick a preset or enter the protocol and base URL.
+2. Press `F1` and search for **Tabloom: Dashboard**. Pick a preset or enter the protocol and base URL.
 3. Enter your API key, then refresh the model list or type a model ID. Local Ollama defaults to `http://127.0.0.1:11434` and needs no key.
-4. Click **保存并启用** (Save and enable). Review new endpoints in the panel. Pause while typing, then press `Tab` to accept a suggestion.
+4. Click **Save and enable**. Review new endpoints in the panel. Pause while typing, then press `Tab` to accept a suggestion.
 
 ### Choosing a mode
 
@@ -67,36 +73,28 @@ If FIM returns HTTP 400 or 404, check that both the model and the endpoint suppo
 - **Streaming** updates the suggestion as tokens arrive. Press `Tab` during generation to accept the current text and stop the request. Typing cancels the previous request.
 - **Low-latency mode** can route automatic single-line suggestions to a faster model. Manual requests and comment-to-code use the main model. Compare time to first token and total latency for FIM and Chat in the dashboard.
 - **Context** can include related files and project style. Tabloom can learn preferred suggestion lengths per language. Comment text and code generation on the next line have separate switches.
-- **Next edit** previews a related change, such as another occurrence of a renamed symbol. Review it before applying. This requires an instruction-capable endpoint.
-- **Troubleshooting** shows why automatic requests were skipped in the **Tabloom · 补全触发** output channel.
+- **Next edit** previews up to 12 contiguous lines. Hover for the full suggestion. Tab jumps, Tab again applies, and Esc dismisses. Changes invalidate the preview. This requires an instruction-capable endpoint.
+- **Troubleshooting** shows why automatic requests were skipped in the **Tabloom · Completion triggers** output channel.
 
-For hosted APIs, try a Flash model first. For local use, try a 3B Qwen model. Compare latency on your own code before choosing a larger general-purpose model.
+Try `deepseek-flash` for official DeepSeek FIM or an installed coding model for local Ollama. Native FIM requests one candidate. Comment-to-code and next edits use `tabloom.commentTokens` (default 512).
+
+Session counters stay local to each connection. Time to ready includes debounce and ends at handoff to the editor, before rendering. Acceptance uses suggestion batches returned to the editor. On-demand counts exclude prefetch, benchmarks and next edits. They do not measure billing.
 
 ## 功能演示 / Demos
 
-### 插入高亮 / Insertion highlight
-
-按 `Tab` 补全发票总额的计算逻辑，刚插入的代码会短暂高亮，随后淡出。
-
-Press `Tab` to complete the invoice calculation. The highlight briefly marks the inserted code, then fades.
-
-![Python 函数中新增代码的高亮逐渐消退 / Fading highlight on inserted Python code](.github/demos/tabloom-visual.gif)
-
 ### 下一处编辑 / Next edit
 
-把参数 `users` 改为 `records` 后，先预览下一处引用的修改，确认后再应用。
+返回值改为分页对象后，同时更新总数和列表。按 Tab 跳转，再按 Tab 应用，Esc 取消。
 
-Rename `users` to `records`, then preview the change to the next reference before applying it.
+When results become paginated, update the count and item mapping together. Press Tab to jump and again to apply, or Esc to dismiss.
 
-![预览并更新 filter 调用中的变量名 / Previewing and updating the variable in a filter call](.github/demos/tabloom-next-edit.gif)
+![分页结果多行修改 / Multi-line edit for paginated results](.github/demos/tabloom-next-edit.gif)
 
 ### 连接与延迟 / Connection and latency
 
-在面板中查看 DeepSeek 的连接配置，将鼠标悬停在曲线上查看各次请求的耗时。
+使用本地模拟连接查看设置与统计。 · Explore settings and session metrics with a simulated local endpoint.
 
-Review the DeepSeek connection settings and hover over the chart to see individual request times.
-
-![DeepSeek 连接配置和响应时间曲线 / DeepSeek settings and response time chart](.github/demos/tabloom-panel.gif)
+![英文设置与统计 / Dashboard](.github/demos/tabloom-panel.gif)
 
 ## 快捷键 / Shortcuts
 

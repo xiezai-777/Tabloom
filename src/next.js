@@ -75,21 +75,32 @@ function installNext({
     const { editor, range, line, after } = pending;
     if (pending.mark) editor.setDecorations(pending.mark, []);
     pending.mark = effects.enabled ? plain : original;
-    editor.setDecorations(pending.mark, [
-      {
-        range: editor.document.lineAt(line - 1).range,
-        hoverMessage: new v.MarkdownString().appendCodeblock(
-          after,
-          editor.document.languageId,
-        ),
-        renderOptions: {
-          after: {
-            contentText:
-              "→ " + (after.trim().replace(/\n/g, " ↵ ") || tr("清空此行")),
+    const rows = pending.before.split("\n");
+    const proposed = after.split("\n");
+    const hoverMessage = new v.MarkdownString().appendCodeblock(
+      after,
+      editor.document.languageId,
+    );
+    editor.setDecorations(
+      pending.mark,
+      rows.map((_, i) => {
+        const replacement =
+          i === rows.length - 1 ? proposed.slice(i).join(" ↵ ") : proposed[i];
+        return {
+          range: editor.document.lineAt(line - 1 + i).range,
+          hoverMessage,
+          renderOptions: {
+            after: {
+              contentText:
+                "→ " +
+                (replacement === undefined
+                  ? tr("删除此行")
+                  : replacement.trim() || tr("清空此行")),
+            },
           },
-        },
-      },
-    ]);
+        };
+      }),
+    );
     editor.setDecorations(target, effects.enabled ? [range] : []);
     clearTimeout(expiry);
     expiry = setTimeout(reset, 15000);

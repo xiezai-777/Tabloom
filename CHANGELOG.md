@@ -1,3 +1,17 @@
+# Tabloom 1.4.4
+
+- 新图标和中英文界面。面板版本随扩展更新，官方 DeepSeek 旧预设迁移到 `deepseek-flash`。
+- 注释生成保留空行，默认预算 512 tokens。原生 FIM 只请求一次。流式 Tab 接受当前预览。
+- 下一处编辑支持连续多行，Tab 跳转、再按 Tab 应用，Esc 取消。文档变化或 15 秒超时后取消。
+- 拆分连接、缓存、补全调度与界面。新增本地采纳统计与建议就绪时间。
+
+## English
+
+- New icon, English and Chinese UI, dynamic version display and updated official DeepSeek presets.
+- Preserve blank lines in comment-to-code. Use a separate 512-token budget for comments and next edits. Request one native FIM candidate and commit the presented snapshot.
+- Preview contiguous multi-line edits. Tab jumps, a second Tab applies, and Esc dismisses. Edits expire after 15 seconds or document changes.
+- Separate connection, cache, scheduling and UI lifetimes. Track acceptance and time to ready locally.
+
 # Tabloom 1.4.3
 
 - 修复第三方网关因模型名含 DeepSeek 而收到额外推理参数、可能返回 HTTP 400 的问题。仅对官方 `https://api.deepseek.com` 自动设置 DeepSeek 参数。
