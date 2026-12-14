@@ -1,0 +1,303 @@
+"use strict";
+const { streamingProvider } = require("./inline");
+const { isFim } = require("./modes");
+const { tune } = require("./latency");
+const {snippets}=require("./adapt");
+const {randomUUID}=require("node:crypto");
+/** @typedef {{language:string,group:string,id?:string}} Feedback */
+/** @typedef {{language:string,prefix:string,suffix:string}} CompletionInput */
+function scheduler(v, subscriptions, {conn,memory,options,config,excluded,run,effects,learning,acceptance,ui,waiting,render}){
+  const {window:w,workspace:ws}=v;
+  let running;
+  const smart = require("./smart");
+  function eligible(doc, auto = true) {
+    const reason = !conn.profile
+      ? "尚未配置连接"
+      : conn.paused
+        ? "已暂停"
+        : !ws.isTrusted
+          ? "工作区未受信任"
+          : auto && !config().get("auto")
+            ? "已关闭自动补全"
+            : doc.uri &&
+                !["file", "untitled", "vscode-remote"].includes(doc.uri.scheme)
+              ? "不支持此文档类型"
+              : excluded(doc, options())
+                ? "语言或文件已排除"
+                : "";
+    if (reason) triggers.log("跳过：" + reason);
+    return !reason;
+  }
+  const triggers = require("./trigger").triggers(
+    v,
+    subscriptions,
+    eligible,
+    () => config().get("delay"),
+  );
+  const provider = streamingProvider(
+    v,
+    subscriptions,
+    async (doc, pos, ctx, controller, emit, timing) => {
+      const auto = timing.auto;
+      if (!eligible(doc, auto) || controller.signal.aborted) return [];
+      let opt = options();
+      const offset = doc.offsetAt(pos),
+        version = doc.version;
+      const prefix = doc.getText(
+        new v.Range(doc.positionAt(Math.max(0, offset - opt.prefix)), pos),
+      );
+      const suffix = doc.getText(
+        new v.Range(pos, doc.positionAt(offset + opt.suffix)),
+      );
+      if (!prefix.trim() && !suffix.trim()) {
+        triggers.log("跳过：光标附近为空");
+        return [];
+      }
+      const kind = require("./cursor").cursorKind(prefix, doc.languageId);
+      if (kind === "string" || (kind === "comment" && !opt.completeComments)) {
+        triggers.log(
+          kind === "string" ? "跳过：字符串内" : "跳过：注释补全已关闭",
+        );
+        return [];
+      }
+      opt.commentText = kind === "comment";
+      opt.commentMode =
+        !opt.commentText && smart.commentAbove(prefix, doc.languageId);
+      if (opt.commentMode && !opt.commentCode) {
+        triggers.log("跳过：注释生成代码已关闭");
+        return [];
+      }
+      if (opt.commentText) {
+        opt.maxLines = 1;
+        opt.prefetch = false;
+        opt.crossFile = false;
+      }
+      opt = tune(conn.profile, opt, auto);
+      const fast = !!opt.fast;
+      running?.abort();
+      const p = conn.profile;
+      running = controller;
+      let stopWaiting;
+
+      const stale = () =>
+        controller.signal.aborted ||
+        doc.version !== version ||
+        doc.isClosed ||
+        p !== conn.profile;
+      try {
+        const key = kind + memory.recent.key(doc, fast, prefix, suffix);
+        const hit = memory.recent.get(key);
+        if (hit)
+          memory.cache = {
+            kind,
+            ...hit,
+            doc,
+            version,
+            offset,
+            prefix,
+            suffix,
+            fast,
+            language: doc.languageId,
+            time: Date.now(),
+          };
+        const cached = smart.reuse(
+          memory.cache?.fast === fast && memory.cache.kind === kind ? memory.cache : undefined,
+          doc,
+          version,
+          offset,
+          prefix,
+          suffix,
+          opt.prefix,
+          opt.incremental,
+        );
+        let texts = cached,
+          feedback = cached ? memory.cache.feedback : undefined;
+        const ahead = memory.speculative;
+        const match =
+          ahead &&
+          ahead.kind === kind &&
+          ahead.fast === fast &&
+          ahead.doc === doc &&
+          ahead.offset === offset &&
+          ahead.prefix === prefix &&
+          ahead.suffix === suffix &&
+          ahead.language === doc.languageId &&
+          Date.now() - ahead.time < 15000;
+        if (!cached && !match) memory.stopAhead();
+        if (match && ahead.texts.length) {
+          texts = ahead.texts;
+          feedback = undefined;
+          memory.stopAhead();
+          memory.cache = {
+            kind,
+            fast,
+            doc,
+            language: doc.languageId,
+            version,
+            offset,
+            prefix,
+            suffix,
+            texts,
+            time: Date.now(),
+          };
+        }
+        const count = auto ? 1 : opt.candidates;
+        if (!texts && auto && opt.smartTrigger && !match) {
+          const reason = smart.suppression(
+            prefix,
+            suffix,
+            opt.commentMode,
+            doc.languageId,
+            timing.opened,
+          );
+          if (reason) {
+            triggers.log("跳过：" + reason);
+            return [];
+          }
+        }
+        if (!texts || (!auto && texts.length < count && !memory.cache?.expanded)) {
+          if (auto)
+            await require("node:timers/promises").setTimeout(
+              Math.max(0, opt.delay - (timing.elapsed || 0)),
+              undefined,
+              { signal: controller.signal },
+            );
+          if (stale()) return [];
+          if (match && memory.speculative === ahead && ahead.texts.length) {
+            texts = ahead.texts;
+            memory.stopAhead();
+            memory.cache = {
+              kind,
+              fast,
+              doc,
+              language: doc.languageId,
+              version,
+              offset,
+              prefix,
+              suffix,
+              texts,
+              time: Date.now(),
+            };
+          } else {
+            memory.stopAhead();
+            ui.failure = "";
+            render();
+            triggers.log((auto ? "自动" : "手动") + "请求 · " + doc.languageId);
+            const input = { language: doc.languageId, prefix, suffix };
+            if (!isFim(p)) {
+              if (opt.crossFile) {
+                const related = snippets(
+                  doc,
+                  ws.textDocuments,
+                  (uri) => ws.getWorkspaceFolder(uri),
+                  (d) => excluded(d, opt),
+                  prefix,
+                  suffix,
+                );
+                if (related.length) input.related = related;
+              }
+              if (opt.style) {
+                const style = smart.projectStyle(v, doc, (d) =>
+                  excluded(d, opt),
+                );
+                if (Object.keys(style).length) input.style = style;
+              }
+              if (opt.diagnostics) {
+                const issues = smart.diagnostics(v, doc, pos);
+                if (issues.length) input.diagnostics = issues;
+              }
+            }
+            if (opt.commentMode) opt.maxLines = opt.commentLines;
+            else if (opt.adaptive && auto && opt.maxLines > 1) {
+              const choice = learning.choose(doc.languageId, opt.maxLines);
+              feedback = { language: doc.languageId, group: choice.group };
+              opt.maxLines = choice.maxLines;
+            }
+            stopWaiting = waiting(controller.signal);
+            texts = await smart.generate(
+              count,
+              texts || [],
+              async (variant) => {
+                const child = new AbortController(),
+                  cancel = () => child.abort();
+                controller.signal.addEventListener("abort", cancel, {
+                  once: true,
+                });
+                try {
+                  return await run(
+                    p,
+                    {
+                      ...opt,
+                      variant,
+                      onFirst: stopWaiting,
+                      onPartial: variant === 0 && opt.stream ? emit : undefined,
+                    },
+                    input,
+                    child,
+                  );
+                } finally {
+                  controller.signal.removeEventListener("abort", cancel);
+                }
+              },
+            );
+            if (stale() || !texts.length) return [];
+            memory.cache = {
+              kind,
+              fast,
+              doc,
+              language: doc.languageId,
+              version,
+              offset,
+              prefix,
+              suffix,
+              texts,
+              feedback,
+              time: Date.now(),
+              expanded: !auto,
+            };
+            if (auto) memory.prefetch(memory.cache, p, opt, input);
+          }
+        }
+        if (stale() || !texts?.length) return [];
+        ui.failure = "";
+        if (feedback && !feedback.id) {
+          feedback.id = randomUUID();
+          if (acceptance.size >= 100)
+            acceptance.delete(acceptance.keys().next().value);
+          acceptance.set(feedback.id, feedback);
+          void learning.shown(feedback.language, feedback.group);
+        }
+        memory.recent.put(key, { doc, texts, feedback, expanded: memory.cache?.expanded });
+        return texts.map((text) => {
+          const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
+          if (feedback)
+            item.command = {
+              command: "tabloom.accepted",
+              title: "记录本地接受次数",
+              arguments: [feedback.id],
+            };
+          return item;
+        });
+      } catch (e) {
+        if (!controller.signal.aborted && running === controller)
+          ui.failure = e.message;
+        return [];
+      } finally {
+        if (running === controller) {
+          stopWaiting?.();
+          running = undefined;
+          render();
+        }
+      }
+    },
+    triggers,
+    effects,
+  );
+
+  function clear(){
+    triggers.clear();provider.cancel();running?.abort();running=undefined;memory.clear();
+  }
+  subscriptions.push({dispose:clear});
+  return {provider,triggers,clear};
+}
+module.exports = { scheduler };
