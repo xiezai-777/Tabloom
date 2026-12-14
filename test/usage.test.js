@@ -24,3 +24,33 @@ test("one snapshot per suggestion, no double counts on streaming, connection iso
   u.clear();
   assert.equal(u.snapshot(p).ready, 0);
 });
+test("native accept is counted even if the edit event has not arrived", async () => {
+  const { streamingProvider } = require("../src/inline");
+  const commands = {},
+    u = usage(),
+    profile = { id: "p" },
+    v = {
+      window: {},
+      workspace: {},
+      commands: {
+        registerCommand: (id, fn) => (commands[id] = fn),
+        executeCommand: async () => {},
+      },
+    };
+  const provider = streamingProvider(
+    v,
+    [],
+    async () => [{ insertText: "abc" }],
+    undefined,
+    {},
+    () => u.start(profile),
+  );
+  const [item] = await provider.provideInlineCompletionItems(
+    { version: 1, offsetAt: () => 0 },
+    { character: 1 },
+    {},
+    { onCancellationRequested: () => ({ dispose() {} }) },
+  );
+  await commands[item.command.command](...item.command.arguments);
+  assert.equal(u.snapshot(profile).accepted, 1);
+});

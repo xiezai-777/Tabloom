@@ -45,7 +45,8 @@ async function measure(p, opt, ctx, ctrl, record) {
       },
     );
     row.ok = !!result;
-    if (!result && !opt.interactive) row.error = tr("无有效补全，请检查模型和输出预算");
+    if (!result && !opt.interactive)
+      row.error = tr("无有效补全，请检查模型和输出预算");
     return result;
   } catch (e) {
     row.error = e.message;

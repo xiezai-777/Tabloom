@@ -58,7 +58,7 @@ function scheduler(
       const auto = timing.auto;
       // A model may intentionally abstain while typing.
       if (!eligible(doc, auto) || controller.signal.aborted) return [];
-      let opt = {...options(),interactive:true};
+      let opt = { ...options(), interactive: true };
       const offset = doc.offsetAt(pos),
         version = doc.version;
       const prefix = doc.getText(

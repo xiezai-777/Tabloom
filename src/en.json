@@ -271,7 +271,7 @@
   "响应表现": "Performance",
   "本次会话": "This session",
   "最近非空响应耗时趋势": "Recent successful response times",
-  "暂无趋势": "No results yet",
+  "暂无趋势": "Waiting for a second data point",
   "生成参数": "Generation",
   "触发延迟 (ms)": "Delay (ms)",
   "补全行数上限": "Max lines",

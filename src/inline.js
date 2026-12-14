@@ -52,6 +52,8 @@ function streamingProvider(
   track,
 ) {
   const w = v.window;
+  // Native accept commands can arrive after the editor retires its provider job.
+  const reports = new Map();
   let current,
     completed,
     accepted,
@@ -131,7 +133,6 @@ function streamingProvider(
     // A model can finish before VS Code applies the final trigger.
     completed = job.items?.length
       ? {
-          tracker: job.tracker,
           id: job.id,
           doc: job.doc,
           offset: job.offset,
@@ -147,6 +148,8 @@ function streamingProvider(
       v.commands.registerCommand(
         "tabloom.finishStream",
         async (id, shown, feedback) => {
+          if (typeof shown === "string") reports.get(id)?.accept(shown);
+          reports.delete(id);
           if (feedback)
             void v.commands.executeCommand("tabloom.accepted", feedback);
           const a = accepted;
@@ -161,7 +164,7 @@ function streamingProvider(
             (!a.final && !a.text.startsWith(shown))
           )
             return;
-          a.tracker?.accept(shown);
+
           markCommit(a.doc, a.end);
           highlight(editor, a.start, a.end);
         },
@@ -259,7 +262,6 @@ function streamingProvider(
         doc: e.document,
         version: e.document.version,
         start: change.rangeOffset,
-        tracker: job.tracker,
         inserted: change.text.replace(/\r\n/g, "\n"),
         end: change.rangeOffset + change.text.length,
         final: job.final,
@@ -276,6 +278,7 @@ function streamingProvider(
     if (committed?.doc === d) committed = undefined;
   });
   function reset() {
+    reports.clear();
     leadingTab();
     completed = accepted = committed = undefined;
     cancel();
@@ -368,6 +371,10 @@ function streamingProvider(
         controller,
         resolve,
       });
+      if (job.tracker) {
+        reports.set(job.id, job.tracker);
+        if (reports.size > 32) reports.delete(reports.keys().next().value);
+      }
       const acceptCommand = (text, feedback) => ({
         command: "tabloom.finishStream",
         title: tr("接受流式补全"),
@@ -410,8 +417,7 @@ function streamingProvider(
           items[0].insertText !== job.text ||
           items[0].command
         ) {
-          if (items.length === 1) {
-            const item = items[0];
+          for (const item of items) {
             const feedback =
               item.command?.command === "tabloom.accepted"
                 ? item.command.arguments[0]
