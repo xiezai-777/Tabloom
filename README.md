@@ -4,7 +4,7 @@ VS Code 代码补全插件，支持 OpenAI Responses、Chat Completions、Anthro
 
 ## 安装与使用
 
-1. 在仓库的 Actions 页面下载最新构建的 `Tabloom-VSIX`，解压后在 VS Code 扩展页选择「从 VSIX 安装」。
+1. 在 VS Code 扩展页搜索 `Tabloom`，点击「安装」。
 2. 按 `F1` 打开「Tabloom: 供应商与模型」，选择协议，填写 Base URL 和 API Key，选择模型后点击「保存并启用」。本机 Ollama 默认无需密钥。
 3. 按 `Tab` 接受补全，按 `Esc` 忽略。
 
