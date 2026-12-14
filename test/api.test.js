@@ -169,7 +169,7 @@ test("legacy chat gateway", () => {
 });
 async function fixture(t, outputs, protocol = "responses", initial) {
   const called = [];
-  let dashboard, status;
+  let dashboard, status, nextEdit;
   let requests = 0,
     provider,
     stored = initial;
@@ -268,7 +268,12 @@ async function fixture(t, outputs, protocol = "responses", initial) {
             },
           }
         : id === "./next"
-          ? { installNext: () => () => {} }
+          ? {
+              installNext: ({ run }) => {
+                nextEdit = run;
+                return () => {};
+              },
+            }
           : id.startsWith(".")
             ? require("node:module").createRequire(
                 require.resolve("../src/extension"),
@@ -309,6 +314,7 @@ async function fixture(t, outputs, protocol = "responses", initial) {
   return {
     doc,
     dashboard,
+    nextEdit,
     provider,
     vscode,
     commands,
@@ -790,4 +796,48 @@ test("cancelling while waiting clears the spinner without a failure", async (t) 
   assert.doesNotMatch(fx.status.text, /spin|失败/);
   res.end();
   assert.deepEqual(await result, []);
+});
+
+test("activation repairs a saved DeepSeek connection and switches back to FIM after next edit", async (t) => {
+  const host = "https://api.deepseek.com";
+  const old = {
+    id: "ds",
+    name: "DeepSeek",
+    protocol: "chat",
+    model: "demo",
+    mode: "fim",
+    fim: true,
+    auth: "Bearer",
+    key: "dummy",
+    base: host,
+    url: host + "/v1/completions",
+    modelsUrl: host + "/v1/models",
+  };
+  const fx = await fixture(
+    t,
+    [],
+    "responses",
+    JSON.stringify({ profiles: [old], active: null }),
+  );
+  assert.equal(fx.dashboard.state().profiles[0].modelsUrl, host + "/models");
+  await fx.dashboard.select(old.id);
+  const calls = [];
+  t.mock.method(global, "fetch", async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push([url, !!body.messages, body.max_tokens]);
+    return Response.json({
+      choices: [
+        body.messages ? { message: { content: "{}" } } : { text: "answer;" },
+      ],
+    });
+  });
+  assert.equal(
+    await fx.nextEdit({ task: "next-edit", lines: [] }, new AbortController()),
+    "{}",
+  );
+  assert.equal((await fx.ask())[0].insertText, "answer");
+  assert.deepEqual(calls, [
+    [host + "/v1/chat/completions", true, 96],
+    [host + "/beta/completions", false, 96],
+  ]);
 });

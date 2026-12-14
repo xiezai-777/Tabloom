@@ -1,3 +1,17 @@
+# Tabloom 1.4.2
+
+- DeepSeek 官方 FIM 支持直接填写根地址或 /v1，自动使用 /beta/completions，模型列表使用 /models。
+- 修正旧连接自动生成的错误地址，保留密钥和自定义模型列表路径。
+- DeepSeek FIM 的下一处编辑改用 /v1/chat/completions，普通补全继续使用 FIM。官方 Chat 请求使用 max_tokens。
+- 仅匹配 DeepSeek 官方地址，第三方中转站不会因模型名包含 DeepSeek 而切换端点或参数。
+
+## English
+
+- Resolve the official DeepSeek root and /v1 base URLs to /beta/completions for FIM and /models for model discovery.
+- Repair previously generated URLs while preserving credentials and custom model-list paths.
+- Route next edits to /v1/chat/completions without changing subsequent FIM requests. Use max_tokens for official DeepSeek Chat requests.
+- Scope these changes to the official API so gateways retain their existing endpoint and token parameters.
+
 # Tabloom 1.4.1
 
 - 接受补全后短暂高亮插入内容，保留 VS Code 原生行内建议和流式 Tab 接受。

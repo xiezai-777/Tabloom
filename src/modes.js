@@ -15,4 +15,17 @@ function modeOf(p) {
 function isFim(p, ctx = {}) {
   return ctx.task !== "next-edit" && modeOf(p) === "fim";
 }
-module.exports = { addressMode, modeOf, isFim };
+const deepSeekOrigin = "https://api.deepseek.com";
+// Only canonical API URLs qualify. A model name or a proxy host is not enough.
+function deepSeekFimUrl(p, ctx = {}) {
+  if (p.protocol !== "chat" || !isFim(p) || p.fim === "prefix") return;
+  const url = p.url?.replace(/\/+$/, "");
+  if (
+    url !== deepSeekOrigin + "/beta/completions" &&
+    url !== deepSeekOrigin + "/v1/completions"
+  )
+    return;
+  if (ctx.task === "next-edit") return deepSeekOrigin + "/v1/chat/completions";
+  if (addressMode(p) !== "exact") return deepSeekOrigin + "/beta/completions";
+}
+module.exports = { addressMode, modeOf, isFim, deepSeekOrigin, deepSeekFimUrl };

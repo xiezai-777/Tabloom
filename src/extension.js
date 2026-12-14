@@ -1,7 +1,7 @@
 "use strict";
 const v = require("vscode");
 const { recentCompletions, streamingProvider } = require("./inline");
-const { isFim, addressMode } = require("./modes");
+const { isFim } = require("./modes");
 const { tune } = require("./latency");
 const { endpoint } = require("./api");
 const { window: w, workspace: ws, commands } = v;
@@ -175,7 +175,12 @@ let conflicts;
 async function activate(context) {
   const { secrets, globalState, subscriptions } = context;
   const { randomUUID } = require("node:crypto");
-  const { measurements, listModels } = require("./services");
+  const {
+    measurements,
+    listModels,
+    nextEditProfile,
+    restoreProfile,
+  } = require("./services");
   const metrics = measurements();
   const recent = recentCompletions();
   let provider;
@@ -219,6 +224,7 @@ async function activate(context) {
       endpoint(p.url, p.protocol);
       if (p.base) new URL(p.base);
     }
+    result.profiles = result.profiles.map(restoreProfile);
     return result;
   }
   async function readConnections() {
@@ -724,15 +730,7 @@ async function activate(context) {
       !excluded(doc, options()),
     run: async (ctx, ctrl, onFirst) => {
       const editOptions = { ...options(), timeout: 3, onFirst };
-      if (!isFim(profile) || profile.protocol !== "chat")
-        return run(profile, editOptions, ctx, ctrl);
-      // Next edit predicts JSON, which requires an instruction-capable endpoint.
-      if (addressMode(profile) === "exact" && profile.fim !== "prefix")
-        throw Error("下一处编辑需要 Chat 端点，请切换 Chat 模式");
-      const chat = { ...profile, mode: "chat", fim: false };
-      if (addressMode(chat) !== "exact")
-        chat.url = require("./services").urls(chat).url;
-      return run(chat, editOptions, ctx, ctrl);
+      return run(nextEditProfile(profile), editOptions, ctx, ctrl);
     },
     auto: () => config().get("autoNext"),
     notify: (msg) => {

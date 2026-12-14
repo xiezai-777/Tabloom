@@ -1,6 +1,6 @@
 "use strict";
 const { streamBytes, readJSON } = require("./response");
-const { isFim } = require("./modes");
+const { isFim, deepSeekFimUrl, deepSeekOrigin } = require("./modes");
 const paths = {
   ollama: "/api/generate",
   responses: "/responses",
@@ -120,7 +120,9 @@ function build(p, opt, context) {
     } else {
       body.messages.unshift({ role: "system", content: system });
       body[
-        p.compat || opt.legacyTokens ? "max_tokens" : "max_completion_tokens"
+        p.compat || opt.legacyTokens || p.url?.startsWith(deepSeekOrigin + "/")
+          ? "max_tokens"
+          : "max_completion_tokens"
       ] = opt.maxTokens;
     }
   }
@@ -323,7 +325,7 @@ async function complete(
     controller.abort(new DOMException("Timed out", "TimeoutError"));
   }, opt.timeout * 1000);
   try {
-    const res = await fetch(p.url, {
+    const res = await fetch(deepSeekFimUrl(p, ctx) || p.url, {
       ...build(p, opt, ctx),
       signal: controller.signal,
     });

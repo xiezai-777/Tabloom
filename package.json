@@ -4,7 +4,7 @@
   "description": "自定义模型与端点，支持 FIM、OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama。流式行内补全、跨文件上下文和下一处编辑预测。",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "engines": {
     "vscode": "^1.96.0"
   },

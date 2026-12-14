@@ -3,7 +3,13 @@ const { readJSON } = require("./response");
 const { endpoint, build, httpFailure, networkFailure } = require("./api");
 const { measure } = require("./latency");
 const { randomUUID } = require("node:crypto");
-const { addressMode, modeOf, isFim } = require("./modes");
+const {
+  addressMode,
+  modeOf,
+  isFim,
+  deepSeekOrigin,
+  deepSeekFimUrl,
+} = require("./modes");
 const routes = {
   ollama: "/api/generate",
   responses: "/responses",
@@ -38,6 +44,12 @@ function urls(input) {
     if (!fim) path = path.replace(/\/fim$/, "");
     const route =
       fim && input.fim !== "prefix" ? "/completions" : routes[protocol];
+    if (
+      route === "/completions" &&
+      u.origin === deepSeekOrigin &&
+      (!path || path === "/v1")
+    )
+      path = "/beta";
     u.pathname = (path || "/v1") + route;
   }
   const list = new URL(u);
@@ -47,7 +59,7 @@ function urls(input) {
     list.pathname = modelsPath;
   } else if (
     fim &&
-    u.origin === "https://api.deepseek.com" &&
+    u.origin === deepSeekOrigin &&
     u.pathname.startsWith("/beta/")
   )
     list.pathname = "/models";
@@ -63,6 +75,36 @@ function urls(input) {
         ) + "/models";
   return { url: u.href, modelsUrl: list.href };
 }
+// Repair only previously generated URLs, without rewriting SecretStorage on activation.
+function restoreProfile(p) {
+  const url = deepSeekFimUrl(p);
+  if (
+    !url ||
+    url === p.url ||
+    !p.base ||
+    new URL(p.base).origin !== deepSeekOrigin
+  )
+    return p;
+  const modelsUrl =
+    !p.modelsPath &&
+    (!p.modelsUrl || p.modelsUrl === deepSeekOrigin + "/v1/models")
+      ? deepSeekOrigin + "/models"
+      : p.modelsUrl;
+  return { ...p, url, modelsUrl };
+}
+
+function nextEditProfile(p) {
+  if (!isFim(p) || p.protocol !== "chat") return p;
+  const url = deepSeekFimUrl(p, { task: "next-edit" });
+  const chat = { ...p, mode: "chat", fim: false };
+  if (url) return { ...chat, url };
+  if (addressMode(p) === "exact") {
+    if (p.fim !== "prefix")
+      throw Error("下一处编辑需要 Chat 端点，请切换 Chat 模式");
+  } else chat.url = urls(chat).url;
+  return chat;
+}
+
 function profileOf(data, prev) {
   if (data.protocol === "chat" && data.mode == null && data.fim == null)
     data = { ...data, mode: prev ? modeOf(prev) : "fim" };
@@ -130,7 +172,7 @@ function modelEndpoint(p) {
   const u = new URL(p.url);
   if (
     isFim(p) &&
-    u.origin === "https://api.deepseek.com" &&
+    u.origin === deepSeekOrigin &&
     u.pathname.startsWith("/beta/") &&
     !p.modelsPath &&
     (!p.modelsUrl || p.modelsUrl === u.origin + "/beta/models")
@@ -304,6 +346,8 @@ function parseEdit(raw, ctx) {
   return { line: row.line, before: row.text, after };
 }
 module.exports = {
+  restoreProfile,
+  nextEditProfile,
   modelEndpoint,
   urls,
   profileOf,
