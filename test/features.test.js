@@ -167,7 +167,7 @@ test("strict edit validation", () => {
   const edit = { line: 2, before: "foo()", after: "bar()" };
   assert.deepEqual(parseEdit(JSON.stringify(edit), context), edit);
   assert.equal(parseEdit("{}", context), undefined);
-  for (const change of [{ line: 4 }, { before: "fo()" }, { after: "a\nb" }])
+  for (const change of [{ line: 4 }, { before: "fo()" }, { after: "a\0b" }])
     assert.throws(() =>
       parseEdit(JSON.stringify({ ...edit, ...change }), context),
     );
@@ -262,9 +262,11 @@ for (const scenario of [
         onDidCloseTextDocument() {},
       },
       DecorationRangeBehavior: { ClosedClosed: 1 },
+      MarkdownString:class {appendCodeblock(s){return s}},
+      Selection:class {constructor(pos){this.active=pos}},
       Range: class {
         constructor(l, start, r, end) {
-          this.span = [start, end];
+          this.span = [start, end];this.start={isEqual(other){return other===this}};
         }
       },
       ThemeColor: class {},
@@ -293,7 +295,14 @@ for (const scenario of [
         JSON.stringify({ line: 1, before: "old()", after: "new()" }),
     });
     const manual = ["approve", "cancel", "stale"].includes(scenario);
-    if (manual) await actions.next();
+    if(manual){
+      await actions.next();
+      assert.deepEqual(applied,[]);
+      await actions.review();
+      assert.deepEqual(applied,[]);
+      if(scenario==="stale")editor.document.version++;
+      if(scenario==="cancel")actions.dismiss();else await actions.review();
+    }
     else {
       const type = () =>
         changed({
@@ -391,4 +400,15 @@ test("next edit retries transient failures once, separates timeout and cancellat
     { name: "AbortError" },
   );
   assert.equal(n, 1);
+});
+test("multi-line edits require complete adjacent source lines",()=>{
+ const ctx={lines:[{line:3,text:"old("},{line:4,text:"  x)"}]};
+ const edit={line:3,before:"old(\n  x)",after:"newCall(\n  x,\n  y)"};
+ const parse=x=>parseEdit(JSON.stringify({...edit,...x}),ctx);
+ assert.deepEqual(parse({}),edit);
+ assert.throws(()=>parse({before:"old(\n  z)"}));
+ assert.throws(()=>parse({before:"old"}));
+ assert.throws(()=>parse({after:"x\n".repeat(12)}));
+ ctx.lines[1].line=5;
+ assert.throws(()=>parse({}));
 });

@@ -63,23 +63,23 @@ function installNext({
   function redraw() {
     if (predicting)
       action.text = (effects.motion ? "$(sync~spin)" : "$(sync)") + " 正在预测";
-    if (!pending || pending.reviewing) return;
+    if (!pending) return;
     const { editor, range, line, after } = pending;
     if (pending.mark) editor.setDecorations(pending.mark, []);
     pending.mark = effects.enabled ? plain : original;
     editor.setDecorations(pending.mark, [
       {
-        range: editor.document.lineAt(line - 1).range,
+        range: editor.document.lineAt(line - 1).range, hoverMessage: new v.MarkdownString().appendCodeblock(after,editor.document.languageId),
         renderOptions: {
           after: {
-            contentText: "→ " + (after.trim().slice(0, 100) || "清空此行"),
+            contentText: "→ " + (after.trim().replace(/\n/g, " ↵ ") || "清空此行"),
           },
         },
       },
     ]);
     editor.setDecorations(target, effects.enabled ? [range] : []);
     clearTimeout(expiry);
-    if (effects.enabled) expiry = setTimeout(reset, 15000);
+    expiry = setTimeout(reset, 15000);
   }
   reset.redraw = redraw;
   function reset() {
@@ -106,7 +106,7 @@ function installNext({
       w.activeTextEditor === p.editor &&
       allowed(p.editor.document) &&
       p.editor.document.version === p.version &&
-      p.editor.document.lineAt(p.line - 1).text === p.before
+      p.before.split("\n").every((text,i)=>p.editor.document.lineAt(p.line - 1+i).text===text)
     );
   }
   async function review() {
@@ -115,29 +115,23 @@ function installNext({
       reset();
       return w.showInformationMessage("没有可用建议，或文档已变化");
     }
-    clearTimeout(expiry);
-    p.reviewing = true;
-    p.editor.setDecorations(target, []);
-    const range = p.editor.document.lineAt(p.line - 1).range;
-    p.editor.revealRange(
-      range,
-      v.TextEditorRevealType.InCenterIfOutsideViewport,
-    );
-    cancelFlash = effects.flash(p.editor, p.range);
-    const choice = await w.showInformationMessage(
-      "替换第 " + p.line + " 行？",
-      { modal: true, detail: "原文\n" + p.before + "\n\n建议\n" + p.after },
-      "应用",
-    );
-    if (pending !== p) return;
-    const current = valid(p);
+    const editor=p.editor;
+    if(editor.selections?.length>1 || editor.selection.isEmpty===false) return reset();
+    if(!p.jumped){
+      p.jumped=true;
+      editor.selection=new v.Selection(p.full.start,p.full.start);
+      editor.revealRange(p.full,v.TextEditorRevealType.InCenterIfOutsideViewport);
+      cancelFlash=effects.flash(editor,p.range);
+      action.text="$(check) Tab 应用 · Esc 忽略";
+      clearTimeout(expiry);
+      expiry=setTimeout(reset,15000);
+      return;
+    }
+    if(!editor.selection.active.isEqual(p.full.start))return reset();
     reset();
-    if (!current) return;
-    if (!choice) return;
-    if (!(await p.editor.edit((b) => b.replace(range, p.after))))
+    if(!await editor.edit(b=>b.replace(p.full,p.after)))
       return w.showWarningMessage("文档已变化，未应用建议");
-    if (p.editor.document.version === p.version + 1)
-      effects.flash(p.editor, p.inserted);
+    if(editor.document.version===p.version+1) effects.flash(editor,p.inserted);
   }
   async function predict(manual) {
     if (manual && pending && valid(pending)) return review();
@@ -214,25 +208,31 @@ function installNext({
         before.at(-tail - 1) === after.at(-tail - 1)
       )
         tail++;
-      const span = (text) =>
-        new v.Range(line - 1, start, line - 1, text.length - tail);
-      const changed = span(before);
+      const block=(text,from,to)=>{
+        const pos=n=>{
+          const parts=text.slice(0,n).split("\n");
+          return [line-2+parts.length,parts.at(-1).length];
+        };
+        return new v.Range(...pos(from),...pos(to));
+      };
+      const span=text=>block(text,start,text.length-tail);
+      const changed=span(before);
       pending = {
         editor,
         version,
-        ...edit,
+        ...edit,full:block(before,0,before.length),
         range: changed.isEmpty ? doc.lineAt(line - 1).range : changed,
         inserted: span(after),
       };
       redraw();
-      action.text = "$(arrow-right) 第 " + edit.line + " 行 · 预览修改";
-      action.tooltip = "点击对比并决定是否应用，Esc 忽略";
+      action.text = "$(arrow-right) 第 " + edit.line + " 行 · Tab 跳转";
+      action.tooltip = "Tab 跳转，再按 Tab 应用，Esc 忽略";
       action.show();
       v.commands.executeCommand("setContext", "tabloom.hasEdit", true);
-      if (manual) await review();
+      
     } catch (e) {
       if (e.name === "AbortError") return;
-      if (/建议与原文不匹配/.test(e.message)) {
+      if (e.code==="STALE_EDIT") {
         if (manual) w.showInformationMessage("没有可预测的下一处编辑");
         return;
       }
@@ -275,6 +275,10 @@ function installNext({
       if (auto() && !e.reason) timer = setTimeout(() => predict(false), 1600);
     }),
   );
+  if(w.onDidChangeTextEditorSelection) subscriptions.push(w.onDidChangeTextEditorSelection(e=>{
+    if(pending?.jumped && e.textEditor===pending.editor && !e.textEditor.selection.active.isEqual(pending.full.start))reset();
+  }));
+  subscriptions.push({dispose:reset});
   register("next", () => predict(true));
   register("review", review);
   register("dismiss", reset);

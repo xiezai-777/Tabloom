@@ -338,6 +338,11 @@
         "key": "ctrl+alt+right",
         "mac": "cmd+alt+right",
         "when": "editorTextFocus && inlineSuggestionVisible"
+      },
+      {
+        "command": "tabloom.review",
+        "key": "tab",
+        "when": "tabloom.hasEdit && editorTextFocus && !editorReadonly && !inlineSuggestionVisible && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections && !tabloom.refreshing"
       }
     ]
   },

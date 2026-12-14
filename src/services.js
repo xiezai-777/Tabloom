@@ -327,28 +327,24 @@ function parseEdit(raw, ctx) {
     throw Error("模型没有返回有效编辑 JSON");
   }
   if (!edit || (typeof edit === "object" && !Object.keys(edit).length)) return;
-  const row = ctx.lines.find((r) => r.line === edit.line);
-  if (
-    !row ||
-    typeof edit.before !== "string" ||
-    typeof edit.after !== "string" ||
-    edit.after.length > 2000 ||
-    /[\r\n\0]/.test(edit.after)
-  )
-    throw Error("建议与原文不匹配，已忽略");
-  const anchor = edit.before;
-  const start = row.text.indexOf(anchor);
-  if (
-    anchor !== row.text &&
-    (!anchor.trim() || start < 0 || start !== row.text.lastIndexOf(anchor))
-  )
-    throw Error("建议与原文不匹配，已忽略");
-  if (anchor === edit.after) return;
-  const after =
-    row.text.slice(0, start) +
-    edit.after +
-    row.text.slice(start + anchor.length);
-  return { line: row.line, before: row.text, after };
+  function invalid() {
+    const error=Error("建议与原文不匹配，已忽略");
+    error.code="STALE_EDIT";
+    throw error;
+  }
+  if(!Number.isInteger(edit.line)||typeof edit.before!=="string"||typeof edit.after!=="string") invalid();
+  const normalize=s=>s.replace(/\r\n/g,"\n");
+  const anchor=normalize(edit.before), replacement=normalize(edit.after);
+  if([anchor,replacement].some(s=>s.length>4000||/[\r\0]/.test(s)||s.split("\n").length>12||s.split("\n").some(line=>line.length>2000))) invalid();
+  const lines=anchor.split("\n");
+  const rows=lines.map((_,i)=>ctx.lines.find(r=>r.line===edit.line+i));
+  if(rows.some(r=>!r))invalid();
+  const before=rows.map(r=>r.text).join("\n");
+  const start=before.indexOf(anchor);
+  if(before!==anchor && (lines.length>1 || replacement.includes("\n") || !anchor.trim() || start<0 || before.lastIndexOf(anchor)!==start)) invalid();
+  const after=before.slice(0,start)+replacement+before.slice(start+anchor.length);
+  if(before===after)return;
+  return {line:edit.line,before,after};
 }
 module.exports = {
   restoreProfile,
