@@ -1,6 +1,8 @@
+// @ts-check
 "use strict";
 const { tr } = require("./locale");
-const REFRESH_MS = 50;
+const REFRESH_MS = 180;
+const MULTILINE_REFRESH_MS = 500;
 
 // Keep the small cursor key separate from the full context used for typing reuse.
 function recentCompletions() {
@@ -198,16 +200,21 @@ function streamingProvider(
     // An in-flight trigger schedules its own follow-up with the latest snapshot.
     if (job.refreshing || (job.timer && !final)) return;
     if (job.timer) clearTimeout(job.timer);
-    const delay =
-      final || job.lastRefresh == null
-        ? 0
-        : Math.max(0, REFRESH_MS - (Date.now() - job.lastRefresh));
+    const nextText = job.items?.[0]?.insertText || "";
+    const multiline =
+      nextText.includes("\n") || Boolean(job.shownText?.includes("\n"));
+    const minInterval = multiline ? MULTILINE_REFRESH_MS : REFRESH_MS;
+    const delay = final
+      ? 0
+      : Math.max(0, minInterval - (Date.now() - (job.lastRefresh ?? 0)));
     job.timer = setTimeout(async () => {
       job.timer = undefined;
       if (!valid(job) || !w.activeTextEditor) return cancel(job);
-      job.lastRefresh = Date.now();
-      job.refreshing = true;
       const snapshot = job.items;
+      const targetText = snapshot?.[0]?.insertText;
+      if (!final && snapshot?.length === 1 && targetText === job.shownText)
+        return;
+      job.refreshing = true;
       try {
         if (w.activeTextEditor.edit && job.items.length) {
           clearTimeout(release);
@@ -228,6 +235,12 @@ function streamingProvider(
           await v.commands.executeCommand(
             "editor.action.inlineSuggest.trigger",
           );
+        if (valid(job)) {
+          // Stamp AFTER trigger finishes so ghost text stays visibly settled
+          // for the full cooldown even when VS Code IPC is slow.
+          job.lastRefresh = Date.now();
+          job.shownText = job.items?.[0]?.insertText;
+        }
       } catch {
         return cancel(job);
       } finally {
@@ -397,6 +410,30 @@ function streamingProvider(
       const first = new Promise((r) => {
         resolve = r;
       });
+      /**
+       * @typedef {{
+       *   tracker: any,
+       *   started: number | undefined,
+       *   id: number,
+       *   auto: boolean,
+       *   doc: any,
+       *   offset: number,
+       *   version: number,
+       *   controller: AbortController,
+       *   resolve: ((items: any) => void) | undefined,
+       *   text?: string,
+       *   items?: any[],
+       *   done?: boolean,
+       *   timer?: ReturnType<typeof setTimeout>,
+       *   refreshing?: boolean,
+       *   symbolCurrent?: () => boolean,
+       *   presented?: any,
+       *   final?: boolean,
+       *   lastRefresh?: number,
+       *   shownText?: string,
+       * }} StreamJob
+       */
+      /** @type {StreamJob} */
       const job = (current = {
         tracker: track?.(),
         started:
@@ -429,6 +466,8 @@ function streamingProvider(
         item.command = acceptCommand(text);
         job.items = [item];
         if (initial) {
+          job.lastRefresh = Date.now();
+          job.shownText = text;
           sub.dispose();
           resolve(job.items);
         } else refresh(job);
@@ -466,7 +505,7 @@ function streamingProvider(
           }
           job.items = items;
           refresh(job, true);
-        } else if (job.timer) {
+        } else if (job.timer || job.shownText !== job.text) {
           // The last partial may already equal the final text but still be queued.
           refresh(job, true);
         } else if (gap !== job && !job.refreshing) retire(job);

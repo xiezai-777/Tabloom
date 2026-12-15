@@ -402,18 +402,27 @@ function declarations(source, ref, local) {
     return;
   }
 }
-function render(symbols, fast, budget) {
+function render(symbols, fast, budget, language) {
   const maxChars =
     Number.isInteger(budget) && budget > 0 ? budget : fast ? 600 : 1200;
   let hint = "";
   const seen = new Set();
-  for (const { name, members, fn } of symbols || []) {
+  for (const sym of symbols || []) {
+    if (!sym) continue;
+    const { name, members, fn, kind, comment } = sym;
     if (seen.size >= 6 || seen.has(name) || !ident.test(name)) continue;
-    let line = fn ? "// function " + fn + ";" : "";
+    const prefix = comment || (language === "python" ? "#" : "//");
+    const isPy = prefix === "#";
+    let line = fn
+      ? isPy
+        ? prefix + " " + (kind || "def") + " " + fn
+        : prefix + " " + (kind || "function") + " " + fn + (kind ? "" : ";")
+      : "";
     const list = [];
-    for (const member of new Set(members)) {
-      const next =
-        "// class " + name + " { " + [...list, member].join("; ") + "; }";
+    for (const member of new Set(members || [])) {
+      const next = isPy
+        ? prefix + " " + (kind || "class") + " " + name + ": " + [...list, member].join("; ")
+        : prefix + " " + (kind || "class") + " " + name + " { " + [...list, member].join("; ") + "; }";
       if (next.length + hint.length + 1 > maxChars) continue;
       line = next;
       list.push(member);

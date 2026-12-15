@@ -3,16 +3,29 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { scan, imports, declarations, render } = require("./declarations");
+const {
+  isLspLanguage,
+  extensionRegex,
+  scanDocument,
+  localCandidates,
+  extractDeclarations,
+} = require("./lspSymbols");
 const { isFim } = require("./modes");
 const MAX_SOURCE = 192 * 1024;
 const MAX_FILES = 96;
 const MAX_REFS = 48;
+const MAX_LSP_QUERIES = 8;
+const LSP_CONCURRENCY = 4;
+const MAX_DOC_SYMBOLS = 4;
 const languages = {
   java: "java",
   ts: "typescript",
   tsx: "typescriptreact",
   js: "javascript",
   jsx: "javascriptreact",
+  py: "python",
+  go: "go",
+  rs: "rust",
 };
 function candidates(file, info, ref) {
   let base = path.dirname(file);
@@ -29,7 +42,13 @@ function candidates(file, info, ref) {
   const exts = [".ts", ".tsx", ".js", ".jsx"];
   return [p, path.join(p, "index")].flatMap((x) => exts.map((e) => x + e));
 }
-const { allowed, samePath, definition } = require("./symbolPaths");
+const {
+  allowed,
+  samePath,
+  definition,
+  typeDefinition,
+  documentSymbols,
+} = require("./symbolPaths");
 function index(v, conn, options, excluded) {
   const { workspace: ws, window: w } = v;
   let generation = 0,
@@ -88,10 +107,15 @@ function index(v, conn, options, excluded) {
       doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > MAX_SOURCE
     )
       return;
+    const lspLang = isLspLanguage(doc.languageId);
     const java = doc.languageId === "java";
     const source = doc.getText();
-    const data = scan(source, java);
-    const info = data && imports(data.tokens, java, false, data.offsets);
+    const data = lspLang
+      ? scanDocument(source, doc.languageId)
+      : scan(source, java);
+    const info = lspLang
+      ? data && { pkg: data.pkg, refs: data.refs }
+      : data && imports(data.tokens, java, false, data.offsets);
     if (!info || info.refs.length > MAX_REFS) {
       state = undefined;
       return;
@@ -207,9 +231,114 @@ function index(v, conn, options, excluded) {
     const loading = { doc, profile, deps };
     state = loading;
     const origins = new Map();
+    const docSymCache = new Map();
+    const extRe = extensionRegex(doc.languageId);
     let queries = 0;
-    for (const ref of info.refs) {
+    let docSymQueries = 0;
+    /** @type {(string | undefined)[]} */
+    let lspDestinations = [];
+    if (lspLang && info.refs.length) {
+      const slice = info.refs.slice(0, MAX_LSP_QUERIES);
+      lspDestinations = new Array(slice.length);
+      let nextIdx = 0;
+      const runWorker = async () => {
+        while (nextIdx < slice.length && live()) {
+          const i = nextIdx++;
+          const ref = slice[i];
+          const rawDest = ref.typeProbe
+            ? await typeDefinition(v, doc, ref.offset, extRe)
+            : await definition(v, doc, ref.offset, extRe);
+          if (!live()) return;
+          lspDestinations[i] = localDefinition(rawDest);
+        }
+      };
+      const workers = Math.min(LSP_CONCURRENCY, slice.length);
+      await Promise.all(Array.from({ length: workers }, runWorker));
       if (!live()) return;
+    }
+    for (let refIdx = 0; refIdx < info.refs.length; refIdx++) {
+      const ref = info.refs[refIdx];
+      if (!live()) return;
+      if (lspLang) {
+        /** @type {string[]} */
+        const paths = [];
+        const dest = refIdx < lspDestinations.length ? lspDestinations[refIdx] : undefined;
+        if (dest) paths.push(dest);
+        if (!paths.length && !ref.typeProbe) {
+          const fallback = await localCandidates(
+            file,
+            root,
+            doc.languageId,
+            ref,
+          );
+          if (!live()) return;
+          for (const p of fallback) {
+            if (!paths.includes(p)) paths.push(p);
+          }
+        }
+        let matchedFiles = 0;
+        for (const target of paths) {
+          if (!live()) return;
+          if (target === file || !allowed(root, target)) continue;
+          deps.add(target);
+          if (cache.size >= MAX_FILES && !cache.has(target)) {
+            state = undefined;
+            return;
+          }
+          if (!cache.has(target))
+            cache.set(target, await read(target).catch(() => undefined));
+          const src = cache.get(target);
+          if (!src || !live()) continue;
+          if (!docSymCache.has(target) && docSymQueries < MAX_DOC_SYMBOLS) {
+            docSymQueries++;
+            docSymCache.set(
+              target,
+              await documentSymbols(v, v.Uri.file(target)),
+            );
+            if (!live()) return;
+          }
+          let item;
+          try {
+            item = extractDeclarations(src, doc.languageId, ref, {
+              samePackage: Boolean(
+                ref.samePkg &&
+                  samePath(path.dirname(target), path.dirname(file)),
+              ),
+              expectedPkg: info.pkg,
+              docSymbols: docSymCache.get(target),
+              targetPath: target,
+            });
+          } catch {
+            item = undefined;
+          }
+          if (!item) continue;
+          const groupKey = item.name;
+          const old = groups.get(groupKey);
+          if (old) {
+            for (const member of item.members || []) {
+              if (!old.item.members.includes(member))
+                old.item.members.push(member);
+            }
+            if (ref.typeProbe) old.bindings.add(ref.name);
+            if (ref.member) old.bindings.add(ref.member);
+          } else {
+            const bindings = new Set();
+            if (ref.typeProbe) bindings.add(ref.name);
+            if (ref.member) bindings.add(ref.member);
+            groups.set(groupKey, {
+              target,
+              item: { ...item, members: [...(item.members || [])] },
+              exported: ref.exported,
+              bindings,
+            });
+          }
+          matchedFiles++;
+          const allowMultiFile =
+            doc.languageId === "go" && (ref.namespace || ref.samePkg);
+          if (!allowMultiFile || matchedFiles >= 4) break;
+        }
+        continue;
+      }
       if (!ref.implicit) {
         const origin = ref.path
           ? JSON.stringify([ref.path, ref.exported])
@@ -324,7 +453,7 @@ function index(v, conn, options, excluded) {
     if (from < offset) code += before.slice(from - cut);
     /** @type {string[]} */
     const words = code.match(/[A-Za-z_$][\w$]*/g) || [];
-    const receiver = code.match(/(?:^|[^\w$])([\w$]+)\s*\.\s*[\w$]*$/)?.[1];
+    const receiver = code.match(/(?:^|[^\w$])([\w$]+)\s*(?:\.|::)\s*[\w$]*$/)?.[1];
     const list = [];
     for (const [name, { item, bindings }] of s.groups) {
       let rank = words.lastIndexOf(name);
@@ -338,11 +467,17 @@ function index(v, conn, options, excluded) {
       )
         rank++;
       if (rank < 0) continue;
-      if (name === receiver) rank = Infinity;
+      if (name === receiver || (receiver && bindings.has(receiver)))
+        rank = Infinity;
 
       const instance =
         receiver &&
-        words.some((word, i) => word === name && words[i + 1] === receiver);
+        (words.some((word, i) => word === name && words[i + 1] === receiver) ||
+          words.some(
+            (word, i) =>
+              word === receiver &&
+              (words[i + 1] === name || words[i + 2] === name),
+          ));
       if (instance && receiver !== name) rank = Number.MAX_SAFE_INTEGER;
       if (instance || receiver === name) {
         const prefer = (m) =>
@@ -358,7 +493,7 @@ function index(v, conn, options, excluded) {
     }
     const version = doc.version;
     const symbols = list.sort((a, b) => b.rank - a.rank).map((x) => x.item);
-    const hint = render(symbols, fast, symbolBudget);
+    const hint = render(symbols, fast, symbolBudget, doc.languageId);
     if (!hint) return;
     return {
       symbols,
@@ -422,7 +557,7 @@ function index(v, conn, options, excluded) {
           }
         }),
       );
-    watcher = ws.createFileSystemWatcher("**/*.{java,ts,tsx,js,jsx}");
+    watcher = ws.createFileSystemWatcher("**/*.{java,ts,tsx,js,jsx,py,go,rs}");
     watcher.onDidCreate(changed);
     watcher.onDidDelete(changed);
     watcher.onDidChange(changed);

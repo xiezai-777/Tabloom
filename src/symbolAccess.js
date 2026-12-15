@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const { tr } = require("./locale");
 const { isFim } = require("./modes");
 const { scan, imports } = require("./declarations");
+const { isLspLanguage, scanDocument } = require("./lspSymbols");
 const { allowed } = require("./symbolPaths");
 const until = "symbols.remindAfter",
   never = "symbols.dismissed";
@@ -25,6 +26,9 @@ function relevant(doc) {
     doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > 196608
   )
     return false;
+  if (isLspLanguage(doc.languageId)) {
+    return Boolean(scanDocument(doc.getText(), doc.languageId)?.relevant);
+  }
   const java = doc.languageId === "java";
   const data = scan(doc.getText(), java);
   const info = data && imports(data.tokens, java);
@@ -167,7 +171,7 @@ function symbolAccess(v, context, conn, options, excluded, reset) {
       conn.paused ||
       w.activeTextEditor?.document !== doc ||
       doc.isClosed ||
-      !/^(java|javascript|typescript|javascriptreact|typescriptreact)$/.test(
+      !/^(java|javascript|typescript|javascriptreact|typescriptreact|python|go|rust)$/.test(
         doc.languageId,
       ) ||
       global.get(never) ||

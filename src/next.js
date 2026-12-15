@@ -1,8 +1,52 @@
+// @ts-check
 "use strict";
 const { tr } = require("./locale");
 const v = require("vscode");
 const { parseEdit } = require("./services");
-async function requestEdit(run, ctx, parent) {
+/**
+ * Compute next-edit request timeout (seconds) from existing `tabloom.timeout`
+ * without introducing a new setting.
+ * @param {number} [baseTimeout]
+ * @param {boolean} [manual]
+ */
+function nextEditTimeout(baseTimeout, manual) {
+  const configured =
+    Number.isFinite(baseTimeout) && baseTimeout > 0
+      ? Math.round(baseTimeout)
+      : 30;
+  return manual
+    ? Math.max(3, Math.min(configured, 120))
+    : Math.max(3, Math.min(configured, 12));
+}
+
+/**
+ * Filter low-value edits that should not fire a billable idle next-edit request.
+ * @param {any} doc
+ * @param {any} change
+ */
+function shouldAutoPredict(doc, change) {
+  if (!change) return false;
+  const text = typeof change.text === "string" ? change.text : "";
+  const removed = Number(change.rangeLength) || 0;
+  const hasCodeInsert = /\S/.test(text);
+  if (!hasCodeInsert && removed < 2) return false;
+  const lineIdx = change.range?.start?.line;
+  if (
+    typeof lineIdx === "number" &&
+    doc &&
+    typeof doc.lineAt === "function" &&
+    lineIdx >= 0 &&
+    (typeof doc.lineCount !== "number" || lineIdx < doc.lineCount)
+  ) {
+    const lineText = doc.lineAt(lineIdx)?.text || "";
+    const trimmed = lineText.trim();
+    if (!trimmed && !removed) return false;
+    if (/^(?:\/\/|#|\/\*|\*(?:\s|$)|--\s)/.test(trimmed)) return false;
+  }
+  return true;
+}
+
+async function requestEdit(run, ctx, parent, timeoutSeconds = 3) {
   for (let attempt = 0; attempt < 2; attempt++) {
     parent.signal.throwIfAborted();
     const child = new AbortController();
@@ -24,9 +68,9 @@ async function requestEdit(run, ctx, parent) {
       if (attempt)
         throw Error(
           timeout
-            ? tr(
-                "下一处编辑超时（每次 3 秒，已重试）。请更换低延迟模型或检查网络。",
-              )
+            ? tr("下一处编辑超时（每次 ") +
+                timeoutSeconds +
+                tr(" 秒，已重试）。请更换低延迟模型或检查网络。")
             : tr("下一处编辑网络请求失败（已重试）。请测试连接并检查代理。") +
                 e.message,
         );
@@ -41,6 +85,7 @@ function installNext({
   allowed,
   run,
   auto,
+  timeout,
   notify,
   effects,
   suspend,
@@ -275,10 +320,13 @@ function installNext({
         predicting = undefined;
         action.hide();
       };
+      const timeoutSec =
+        typeof timeout === "function" ? timeout(Boolean(manual)) : 3;
       const raw = await requestEdit(
-        (input, child) => run(input, child, first),
+        (input, child) => run(input, child, first, timeoutSec),
         ctx,
         req,
+        timeoutSec,
       );
       if (
         req.signal.aborted ||
@@ -308,11 +356,14 @@ function installNext({
       )
         tail++;
       const block = (text, from, to) => {
+        /** @param {number} n @returns {[number, number]} */
         const pos = (n) => {
           const parts = text.slice(0, n).split("\n");
           return [line - 2 + parts.length, parts.at(-1).length];
         };
-        return new v.Range(...pos(from), ...pos(to));
+        const [sl, sc] = pos(from);
+        const [el, ec] = pos(to);
+        return new v.Range(sl, sc, el, ec);
       };
       const span = (text) => block(text, start, text.length - tail);
       const changed = span(before);
@@ -388,7 +439,8 @@ function installNext({
         inserted: c.text.slice(-180),
         removedCharacters: c.rangeLength,
       };
-      if (auto() && !e.reason) timer = setTimeout(() => predict(false), 1600);
+      if (auto() && !e.reason && shouldAutoPredict(e.document, c))
+        timer = setTimeout(() => predict(false), 1600);
     }),
   );
   if (w.onDidChangeTextEditorSelection)
@@ -410,4 +462,9 @@ function installNext({
   register("dismiss", reset);
   return reset;
 }
-module.exports = { installNext, requestEdit };
+module.exports = {
+  installNext,
+  requestEdit,
+  nextEditTimeout,
+  shouldAutoPredict,
+};

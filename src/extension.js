@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const { tr } = require("./locale");
 const v = require("vscode");
@@ -241,7 +242,12 @@ async function activate(context) {
     run,
     panel,
   });
-  resetNext = require("./next").installNext({
+  const nextModule = require("./next");
+  const resolveNextTimeout = (manual) =>
+    typeof nextModule.nextEditTimeout === "function"
+      ? nextModule.nextEditTimeout(options().timeout, Boolean(manual))
+      : Math.max(3, Math.min(options().timeout || 30, manual ? 120 : 12));
+  resetNext = nextModule.installNext({
     register,
     subscriptions,
     effects,
@@ -251,11 +257,13 @@ async function activate(context) {
       ws.isTrusted &&
       ["file", "untitled", "vscode-remote"].includes(doc.uri.scheme) &&
       !excluded(doc, options()),
-    run: async (ctx, ctrl, onFirst) => {
+    timeout: (manual) => resolveNextTimeout(manual),
+    run: async (ctx, ctrl, onFirst, timeoutSec) => {
+      const opt = options();
       const editOptions = {
-        ...options(),
+        ...opt,
         maxTokens: config().get("commentTokens"),
-        timeout: 3,
+        timeout: timeoutSec ?? resolveNextTimeout(false),
         onFirst,
       };
       return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);

@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · 自定义代码补全",
-  "summary": "自定义模型与端点，支持 FIM、OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama。流式行内补全、跨文件上下文和下一处编辑预测。",
+  "summary": "专注纯 Tab 体验的 VS Code 代码补全：零运行时依赖、安全隔离默认保守，自带 API 或本机 Ollama。支持流式 FIM、下一处编辑与按项目授权的多语言 LSP 符号上下文。",
   "tabloom.setup": "Tabloom: 快速配置单个连接 (Setup)",
   "tabloom.projectSymbols": "Tabloom: 管理项目授权",
   "tabloom.menu": "Tabloom: 补全菜单 (Menu)",

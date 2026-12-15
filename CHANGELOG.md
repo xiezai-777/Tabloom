@@ -1,3 +1,19 @@
+# Tabloom 1.8.1
+
+- **多语言 LSP 项目符号扩展至 Python、Go 与 Rust（零新增开关）**：复用现有按工作区文件夹授权的「项目上下文」，借助 VS Code 原生 LSP（定义跳转、类型定义跳转与文档符号结构）配合确定性本地路径回退与 4 路有界并发预热，为 Python、Go、Rust 原生 FIM 补全提供可见函数、类、结构体、接口、Trait、Enum 与方法签名，并补齐多语言声明注释回声过滤。
+- **严守安全边界**：LSP 仅用于定位同工作区本地文件与行号范围，绝不读取或外发 Hover/文档字符串；自动拦截 `.venv`/`venv`、`__pycache__`、`site-packages`、`dist-packages`、`vendor`、`target` 与跨根软链接；清洗声明头时剥离函数体、默认值、Go 结构体标签、Rust 属性、字面量及私有成员。
+- **下一处编辑超时与自动触发调优（零新增开关）**：不再硬编码 3 秒超时，改为直接复用 `tabloom.timeout`（自动预测上限 12 秒，手动 `Ctrl+Alt+N` 遵守用户超时设置）；自动空闲预测跳过纯空白、回车、单字符删除空白与纯注释行编辑，减少无效大模型请求。
+- **修复流式补全高频闪烁**：修正流式刷新冷却在 `hide/trigger` 之前计时导致慢 IPC 下退化为 0 ms 频闪的问题；首次展示不再被第 2 个 token 立即覆盖，单行中间刷新最小间隔提升至 180 ms、多行提升至 500 ms（流结束立即刷新最终帧），显著消除多行灰字上下跳动。
+- **代码健壮性与定位收拢**：按语言拆分 LSP 符号模块，为核心 5 个状态机（`inline.js`、`api.js`、`scheduler.js`、`next.js`、`extension.js`）补齐 `@ts-check` 类型检查；同步四段真实 DeepSeek API 录制的 README 演示 GIF，并在 README 顶部与扩展商店简介聚焦「零运行时依赖、安全隔离默认保守、专注纯 Tab 体验（BYOK / 本机 Ollama）」。
+
+## English
+
+- **Multi-language LSP project symbols for Python, Go, and Rust (zero new settings)**: Extends existing per-folder Project Context to Python, Go, and Rust native FIM completions using VS Code's built-in LSP (definition, type definition, and document symbol structure) with bounded 4-way concurrent warmup, deterministic local fallback, and multi-language symbol-header echo suppression.
+- **Strict security isolation preserved**: Language servers are queried strictly for verified workspace file paths and symbol line ranges—hover markdown and provider text are never serialized. Blocks `venv`, `__pycache__`, `site-packages`, `dist-packages`, `vendor`, `target`, and cross-root symlinks, while stripping bodies, default values, Go struct tags, Rust attributes, literals, and private members.
+- **Refined next-edit timeout & auto-trigger gating (zero new settings)**: Replaces the hardcoded 3-second timeout with `tabloom.timeout` (capped at 12s for automatic predictions, full configured timeout for manual `Ctrl+Alt+N`), and skips idle auto-predictions on pure whitespace, blank newlines, trivial 1-char deletes, and pure comment lines.
+- **Eliminated streaming completion flicker**: Fixed refresh cooldown timing so intervals are measured after `hide/trigger` finishes (preventing 0 ms strobing under normal VS Code IPC latency), prevented token #2 from immediately wiping the initial preview, and raised intermediate refresh intervals to 180 ms (single-line) and 500 ms (multi-line) while still flushing immediately on EOF.
+- **Hardening & sharper positioning**: Split LSP symbol handling into language modules, enabled `@ts-check` across the 5 core state-machine files (`inline.js`, `api.js`, `scheduler.js`, `next.js`, `extension.js`), updated README demo GIFs recorded against the live DeepSeek API, and focused README and Marketplace summaries on **zero runtime dependencies, strict security isolation by default, and a pure-Tab experience**.
+
 # Tabloom 1.7.0
 
 - 重构控制面板为「开箱即用」单页布局：首页仅保留运行状态、供应商配置、补全风格、下一处编辑预测和项目上下文五项决定，其余高级选项折叠至页面底部。首次连接成功后直接引导回到编辑器按 `Tab` 接受建议，连接失败提供直接修复入口。

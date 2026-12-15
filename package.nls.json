@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · Custom Code Completion",
-  "summary": "Stream inline suggestions and preview multi-line edits using your own API or local Ollama. Supports FIM, OpenAI and Anthropic.",
+  "summary": "Pure-Tab code completion for VS Code: zero runtime dependencies, strict security isolation, bring your own API or local Ollama. Inline FIM, next-edit previews, and per-folder LSP project symbols.",
   "tabloom.setup": "Tabloom: Quick Setup",
   "tabloom.projectSymbols": "Tabloom: Manage Project Authorization",
   "tabloom.menu": "Tabloom: Completion Menu",

@@ -297,7 +297,7 @@ test("first token is returned before EOF; snapshots reuse the same request", asy
   assert.equal(await e.ask(), "a");
   emit("a +");
   emit("a + b");
-  await wait(90);
+  await wait(220);
   assert.deepEqual(e.shown, ["a + b"]);
   finish([{ insertText: "a + b + c" }]);
   await wait(90);
@@ -632,16 +632,50 @@ for (const finalText of ["100", "revised"])
         emit(String(i));
         await tick(4);
       }
-      assert.equal(e.shown.length, 8);
+      assert.equal(e.shown.length, 2);
       assert.notEqual(e.shown.at(-1), "100");
       finish([{ insertText: finalText }]);
       await Promise.resolve();
       await tick(0);
       assert.equal(e.shown.at(-1), finalText);
-      await tick(100);
-      assert.equal(e.shown.length, 9);
+      await tick(200);
+      assert.equal(e.shown.length, 3);
     },
   );
+
+test("multi-line streams throttle refreshes to avoid layout flicker and cool down after IPC", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  let emit, finish;
+  const e = editor((d, p, c, ctrl, send) => {
+    emit = send;
+    send("line1");
+    return new Promise((resolve) => (finish = resolve));
+  });
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  assert.equal(await e.ask(), "line1");
+  // Token #2 arrives immediately after initial display: must not strobe at 0 ms.
+  emit("line1\nline2");
+  await tick(100);
+  assert.deepEqual(e.shown, []);
+  // Streaming many multi-line chunks over 450 ms stays quiet until 500 ms cooldown.
+  for (let i = 3; i <= 20; i++) {
+    emit(`line1\nline2\nchunk${i}`);
+    await tick(15);
+  }
+  assert.deepEqual(e.shown, []);
+  // Crossing 500 ms delivers one calm multi-line update.
+  await tick(150);
+  assert.equal(e.shown.length, 1);
+  assert.equal(e.shown[0], "line1\nline2\nchunk20");
+  // EOF always flushes the final multi-line result immediately.
+  finish([{ insertText: "line1\nline2\nfinal" }]);
+  await Promise.resolve();
+  await tick(0);
+  assert.deepEqual(e.shown, ["line1\nline2\nchunk20", "line1\nline2\nfinal"]);
+});
 
 test("preview aborts a live stream and excludes cached snapshots until dismissed", async () => {
   let blocked = false,

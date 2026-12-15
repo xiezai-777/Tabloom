@@ -1,16 +1,20 @@
 # Tabloom
 
-用自己的 API 或本机 Ollama，在 VS Code 里开箱即用代码补全与下一处编辑预测，按 `Tab` 接受灰字。
+专注纯 `Tab` 体验的 VS Code 代码补全扩展：**零运行时依赖、安全隔离默认保守、自带 API 或本机 Ollama**，开箱即用流式补全与下一处编辑预测。
 
-Use your own API or local Ollama for ready-to-use inline completions and next-edit predictions in VS Code. Press `Tab` to accept what you see.
+A focused, pure-`Tab` VS Code code completion extension: **zero runtime dependencies, strict security isolation by default, bring your own API or local Ollama** for streaming inline completions and next-edit predictions.
+
+> **不做大而全的聊天侧边栏** · 只打磨行内补全与下一处编辑 · 纯原生打包无运行时依赖 · 单文件起步、按文件夹显式授权、敏感文件硬排除
+>
+> **No bloated chat sidebar** · Inline completions & next-edit only · Zero runtime dependencies · Current-file by default, per-folder project opt-in, sensitive paths always excluded
 
 ![计算已支付订单总额 / Sum paid orders](.github/demos/tabloom-comment.gif)
 
 [三步开始 / 3-Step Start](#三步开始--3-step-start) · [中文](#中文) · [English](#english) · [实测与搭配 / Benchmarks](#就绪耗时实测--time-to-ready) · [高级文档 / Advanced Docs](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [GitHub Releases](https://github.com/xiezai-777/Tabloom/releases)
 
-首图实录使用本机转发至 DeepSeek 官方 FIM，已剪短等待时间。下方下一处编辑与面板演示使用模拟响应。
+四段演示均在本地 VS Code 中用 Tabloom 直连 DeepSeek 官方 API（deepseek-flash）真实请求录制，未使用模拟响应；GIF 已剪短等待并加快回放。
 
-The first clip uses the official DeepSeek FIM API via a local relay, with wait time shortened. The next-edit and panel examples below use simulated responses.
+All four clips were recorded in local VS Code with Tabloom making real requests to the official DeepSeek API (deepseek-flash); no simulated responses were used. Wait time is shortened and playback is sped up.
 
 ## 三步开始 / 3-Step Start
 
@@ -28,12 +32,12 @@ The first clip uses the official DeepSeek FIM API via a local relay, with wait t
 - **三种补全风格**：默认**智能**模式跟随输入节奏，在成员调用时快速补全，在函数头停顿时适度扩展代码块；也可随时切换为**极速**或**完整**。切换风格不会覆盖你手动设置的底层上限。
 - **流式补全与视觉反馈**：建议边生成边刷新，生成中按 `Tab` 原子接受当前可见内容，继续输入立即取消旧请求。支持等待加载提示、插入高亮淡出，并遵循 `workbench.reduceMotion`。
 - **下一处编辑预测**：编辑停顿或应用修改后预测关联改动，按 `Tab` 跳转、再按 `Tab` 应用、`Esc` 取消。自动预测会产生额外模型请求，新装默认开启且在开关旁明确标注费用影响，从旧版本升级保留原默认行为，可随时单独关闭。
-- **按项目授权的上下文**：默认仅使用当前文件。支持按工作区文件夹单独开启或撤销「项目符号」（读取本地相关源文件并仅发送可见声明签名），多根工作区切换文件时面板同步显示当前文件夹的授权状态。
+- **按项目授权的多语言 LSP 上下文**：默认仅使用当前文件。支持按工作区文件夹单独开启或撤销「项目符号」，现已覆盖 **Java、TypeScript、JavaScript、Python、Go 与 Rust**；借助 VS Code 原生 LSP 仅解析定义位置与符号结构（绝不发送 Hover 文本），严守工作区边界并只提取可见声明签名，多根工作区切换文件时面板同步显示当前文件夹授权状态。
 - **本机使用统计**：首页只展示今日采纳次数、采纳率（样本不足时显示「暂无数据」）与估算节省输入量；展开可查看耗时趋势、测速与可选的七天匿名本机汇总。
 
 ### 隐私与授权说明
 
-- **自带连接，无中转**：代码仅直接发往你在面板确认过的 API 端点或本机 Ollama；API 密钥仅保存在 VS Code `SecretStorage` 中。
+- **零运行时依赖与自带连接**：纯 Node 与 VS Code 原生 API 实现，无第三方运行时依赖、无中转服务；代码仅直接发往你在面板确认过的 API 端点或本机 Ollama；API 密钥仅保存在 VS Code `SecretStorage` 中。
 - **严格隔离扩展授权**：项目符号与已打开文件片段（跨文件上下文）分开管理，开启其一不会自动开启另一项。仓库内的 `.vscode/settings.json` 无法替用户开启项目符号、跨文件片段、错误诊断、预取、自动下一处编辑或本地历史，也无法取消排除规则。
 - **自动跳过敏感文件**：`.env*`、私钥（`.pem`/`.key`/`id_rsa` 等）、`.npmrc`、`.aws/credentials`、`.git/config` 和 `settings.json` 始终自动排除。
 - **零源码统计**：本机七天统计默认关闭，开启后仅保存匿名计数与耗时分桶，不记录源码、路径、地址、提示词或密钥。
@@ -56,12 +60,12 @@ The first clip uses the official DeepSeek FIM API via a local relay, with wait t
 - **Three completion styles**: **Smart** (default) follows your typing rhythm—staying concise on member access and expanding thoughtfully at function headers—while **Fast** and **Full** are one click away. Switching styles never overwrites your explicit low-level limits.
 - **Streaming & visual feedback**: Suggestions update as tokens arrive. Press `Tab` mid-stream to atomically accept what is displayed; keep typing to cancel stale requests. Respects `workbench.reduceMotion`.
 - **Next-edit prediction**: Previews related multi-line edits—`Tab` jumps, `Tab` applies, `Esc` dismisses. Because automatic predictions make extra model calls, the toggle clearly discloses cost impact; fresh installs start enabled while upgrades preserve your prior behavior, and it can be disabled without affecting regular completions.
-- **Per-folder project context**: Starts with the current file only. Opt into Project Symbols per workspace folder (reads related local files and sends visible declaration signatures only). Multi-root workspaces sync the active folder's authorization live in the panel.
+- **Per-folder multi-language LSP project context**: Starts with the current file only. Opt into Project Symbols per workspace folder for **Java, TypeScript, JavaScript, Python, Go, and Rust**. Uses VS Code's built-in LSP strictly for definition locations and symbol structure (hover text is never sent), verifies workspace boundaries before reading local files, and sends visible declaration signatures only. Multi-root workspaces sync the active folder's authorization live in the panel.
 - **Local usage stats**: Displays today's accepted count, acceptance rate (**No data yet** until enough samples arrive), and estimated saved typing; expand for latency charts, benchmarks, and optional 7-day anonymous local history.
 
 ### Privacy & authorization
 
-- **Bring your own endpoint**: Code goes straight to the endpoint you approve or local Ollama. API keys stay inside VS Code `SecretStorage`.
+- **Zero runtime dependencies & bring your own endpoint**: Built purely on Node.js and VS Code APIs with zero runtime dependencies and no proxy server. Code goes straight to the endpoint you approve or local Ollama, and API keys stay inside VS Code `SecretStorage`.
 - **Strict opt-in isolation**: Project Symbols and open-file cross-file snippets are managed separately—enabling one never enables the other. Checked-in `.vscode/settings.json` files can never opt you into project symbols, cross-file snippets, diagnostics, prefetch, automatic next edits, or usage history, nor remove exclusions.
 - **Automatic sensitive-path exclusions**: `.env*`, private keys (`.pem`, `.key`, `id_rsa`, etc.), `.npmrc`, `.aws/credentials`, `.git/config`, and `settings.json` are always skipped before reading.
 - **No source in history**: Local 7-day history is off by default and stores only anonymous counts and latency buckets—never source code, paths, URLs, prompts, or keys.
@@ -112,11 +116,11 @@ Press `Tab` to accept the suggestion. A blue highlight briefly marks the inserte
 
 ### 下一处编辑 / Next edit
 
-返回值改为分页对象后，同时更新总数和列表。按 Tab 跳转，再按 Tab 应用，Esc 取消。
+把函数名 `listOrders` 改为 `fetchOrders` 后，下一处编辑依次更新两处调用。按 Ctrl+Alt+N 预测，Tab 跳转，再按 Tab 应用，Esc 取消。
 
-When results become paginated, update the count and item mapping together. Press Tab to jump and again to apply, or Esc to dismiss.
+After renaming `listOrders` to `fetchOrders`, next edit updates both call sites in turn. Press Ctrl+Alt+N to predict, Tab to jump, and Tab again to apply; Esc dismisses.
 
-![分页结果多行修改 / Multi-line edit for paginated results](.github/demos/tabloom-next-edit.gif)
+![重命名后更新两处调用 / Renaming updates both call sites](.github/demos/tabloom-next-edit.gif)
 
 ### 控制面板与统计 / Control panel and stats
 

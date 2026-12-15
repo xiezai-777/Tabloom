@@ -182,7 +182,7 @@ test("unsupported, excluded, paused, untrusted, remote and chat contexts never r
     [f.conn.profile, "mode", "chat"],
     [d, "excluded", true],
     [d.uri, "scheme", "vscode-remote"],
-    [d, "languageId", "python"],
+    [d, "languageId", "ruby"],
   ]) {
     const old = obj[name];
     obj[name] = value;

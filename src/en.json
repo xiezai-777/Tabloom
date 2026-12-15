@@ -118,6 +118,8 @@
   " 建议等待 ": " Suggested delay ",
   "1 行，96": "1 line, 96",
   "2 行，128": "2 lines, 128",
+  "下一处编辑超时（每次 ": "Next edit timed out (",
+  " 秒，已重试）。请更换低延迟模型或检查网络。": "s per attempt, retried). Try a faster model or check the network.",
   "下一处编辑超时（每次 3 秒，已重试）。请更换低延迟模型或检查网络。": "Next edit timed out after two 3-second attempts. Try a faster model or check the network.",
   "下一处编辑网络请求失败（已重试）。请测试连接并检查代理。": "Next edit failed after retrying. Test the connection and check your proxy. ",
   " 正在预测": " Predicting",

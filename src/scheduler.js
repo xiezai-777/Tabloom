@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const { tr } = require("./locale");
 const { streamingProvider } = require("./inline");

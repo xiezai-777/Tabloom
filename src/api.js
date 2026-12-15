@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const { tr } = require("./locale");
 const { streamBytes, readJSON } = require("./response");
@@ -72,8 +73,12 @@ function build(p, opt, context) {
       !opt.commentText
     )
       wire =
-        require("./declarations").render(symbols, opt.fast, opt.symbolBudget) +
-        wire;
+        require("./declarations").render(
+          symbols,
+          opt.fast,
+          opt.symbolBudget,
+          context.language,
+        ) + wire;
   }
   const stop = opt.commentMode || opt.allowBlankLines ? undefined : ["\n\n"];
   if (isFim(p, context) && protocol === "chat") {
@@ -93,7 +98,7 @@ function build(p, opt, context) {
       headers,
       body: JSON.stringify(body),
       method: "POST",
-      redirect: "error",
+      redirect: /** @type {RequestRedirect} */ ("error"),
     };
   }
   const system = isFim(p, context)
@@ -158,7 +163,7 @@ function build(p, opt, context) {
     headers,
     body: JSON.stringify(body),
     method: "POST",
-    redirect: "error",
+    redirect: /** @type {RequestRedirect} */ ("error"),
   };
 }
 
@@ -282,7 +287,13 @@ function clean(
     .replace(/\r\n?/g, "\n")
     .replace(/^\s*\x60{3}[^\n]*\n/, "")
     .replace(/\n?\x60{3}\s*$/, "");
-  if (ctx.symbols && /^\s*\/\/ (?:class|function) /.test(s)) return "";
+  if (
+    ctx.symbols &&
+    /^\s*(?:# (?:class|def|module)|\/\/ (?:class|function|func|fn|type|struct|trait|enum|package|mod)) /.test(
+      s,
+    )
+  )
+    return "";
   s = stripEcho(s, ctx.prefix);
   const tail = ctx.suffix.replace(/\r\n?/g, "\n");
   const header = pythonHeader(ctx);
