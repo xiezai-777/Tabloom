@@ -91,8 +91,6 @@ Fixed JavaScript inputs via a cloud proxy, 120 ms debounce, streaming, no extens
 | deepseek-flash · FIM | 单行 / Single line | 96 | 3 | 499 / 643 |
 | deepseek-v4-pro · FIM | 单行 / Single line | 96 | 3 | 6779 / 6955 |
 | deepseek-flash · FIM | 函数中间 / Infill | 96 | 3 | 591 / 5840 |
-| deepseek-v4-pro · FIM | 函数中间 / Infill | 96 | 3 | 1078 / 5926 |
-| deepseek-v4-pro · Chat | 注释生成 / Comment to code | 512 | 3 | 1405 / 6298 |
 
 **建议搭配**：日常自动补全把快速模型设为 `deepseek-flash`（或本机 Ollama 轻量代码模型），将 `deepseek-v4-pro` 这类大模型留给手动触发、注释生成和下一处编辑。表中函数中间与大模型的偶发高延迟主要来自上游推理波动，而非插件本身开销。
 
