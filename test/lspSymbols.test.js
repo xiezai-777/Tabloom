@@ -571,12 +571,12 @@ test("opt-in consent prompt filters stdlib and triggers for local Python, Go, an
   }
 });
 
-test("1.8.1 adds zero new configuration settings", () => {
+test("1.8.2 trims configuration to 21 settings", () => {
   const pkg = require("../package.json");
-  assert.equal(pkg.version, "1.8.1");
+  assert.equal(pkg.version, "1.8.2");
   assert.equal(
     Object.keys(pkg.contributes.configuration.properties).length,
-    30,
+    21,
   );
 });
 

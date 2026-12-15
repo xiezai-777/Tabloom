@@ -46,23 +46,19 @@ test("incremental completion uses exact same document and suffix across CRLF edi
       version: 1,
       texts: ["test\nfoo", "try"],
     };
-  assert.deepEqual(s.reuse(c, d, 2, 5, "bc=t", ";", 4, true), [
+  assert.deepEqual(s.reuse(c, d, 2, 5, "bc=t", ";", 4), [
     "est\nfoo",
     "ry",
   ]);
-  assert.deepEqual(s.reuse(c, d, 3, 10, "abc=test\r\n", ";", 12, true), [
+  assert.deepEqual(s.reuse(c, d, 3, 10, "abc=test\r\n", ";", 12), [
     "foo",
   ]);
   for (const args of [
-    [d, "bc=t", ")", true],
-    [d, "bc=x", ";", true],
-    [d, "bc=t", ";", false],
-    [{ ...d }, "bc=t", ";", true],
+    [d, "bc=t", ")"],
+    [d, "bc=x", ";"],
+    [{ ...d }, "bc=t", ";"],
   ])
-    assert.equal(
-      s.reuse(c, args[0], 2, 5, args[1], args[2], 4, args[3]),
-      undefined,
-    );
+    assert.equal(s.reuse(c, args[0], 2, 5, args[1], args[2], 4), undefined);
 });
 test("project style uses same workspace only and reports no snippets", () => {
   const doc = (file, languageId, text) => ({
@@ -141,20 +137,6 @@ test("system customization covers all four protocols but not NES or raw FIM", ()
     !build({ protocol: "ollama", fim: true }, options, input).body.includes(
       "优先复用",
     ),
-  );
-});
-test("multiple candidates deduplicate and tolerate partial failure", async () => {
-  const res = await s.generate(3, ["first"], async (i) => {
-    if (i === 2) throw Error("no");
-    return "second";
-  });
-  assert.deepEqual(res, ["first", "second"]);
-  assert.deepEqual(await s.generate(3, [], async () => "same"), ["same"]);
-  await assert.rejects(
-    s.generate(2, [], async () => {
-      throw Error("all failed");
-    }),
-    /all failed/,
   );
 });
 test("multiline function body survives semicolon inside the implementation", () => {

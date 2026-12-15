@@ -4,7 +4,7 @@
     "module": "commonjs",
     "resolveJsonModule": true,
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["node", "vscode"]

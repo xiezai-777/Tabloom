@@ -522,6 +522,7 @@
   "文档": "Docs",
   "尽量保留闭合行，遵守显式行数上限": "Keep closing lines while obeying explicit line caps",
   "触发与成本": "Pacing & cost",
+  "触发与超时": "Pacing & timeout",
   "空闲后预取下一段，低命中自动暂停": "Prefetch on idle; pauses when hit rate is low",
   "跨文件与上下文": "Cross-file & context",
   "同工作区最多 2 个同语言文件，原生 FIM 除外": "Up to 2 open same-language files; excludes native FIM",

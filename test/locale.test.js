@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 const { setLanguage, renderHtml } = require("../src/locale");
 const { httpFailure } = require("../src/api");
 const manifest = require("../package.json");
@@ -34,4 +35,49 @@ test("panel and errors use host locale and retain stable auth values", () => {
       assert.match(httpFailure(404).message, /model ID/);
     }
   }
+});
+test("every tr() call in src/ and media/ and every panel.html token has an English translation", () => {
+  const en = require("../src/en.json");
+  const root = path.join(__dirname, "..");
+  const keys = new Set();
+  const scanDir = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith(".js")) continue;
+      const code = fs.readFileSync(full, "utf8");
+      for (const m of code.matchAll(
+        /\btr\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)/g,
+      )) {
+        const raw = m[1] !== undefined ? `"${m[1]}"` : `'${m[2]}'`;
+        const value =
+          m[1] !== undefined
+            ? JSON.parse(raw)
+            : m[2].replace(/\\(['"\\nrt])/g, (_, ch) =>
+                ({ n: "\n", r: "\r", t: "\t" }[ch] || ch),
+              );
+        keys.add(value);
+      }
+    }
+  };
+  scanDir(path.join(root, "src"));
+  scanDir(path.join(root, "media"));
+  const html = fs.readFileSync(path.join(root, "media", "panel.html"), "utf8");
+  for (const m of html.matchAll(/\{\{([^{}]+)\}\}/g)) {
+    if (m[1] !== "VERSION") keys.add(m[1]);
+  }
+  const missing = [];
+  const untranslated = [];
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(en, key)) {
+      missing.push(key);
+    } else if (typeof en[key] !== "string" || /[一-龥]/.test(en[key])) {
+      untranslated.push(key);
+    }
+  }
+  assert.deepEqual(missing, [], "Missing keys in src/en.json");
+  assert.deepEqual(untranslated, [], "Untranslated Chinese in src/en.json");
 });

@@ -26,7 +26,13 @@ function triggers(v, subscriptions, eligible, delay, onEdit) {
     if (!editor || !eligible(editor.document)) return;
     const doc = editor.document,
       version = doc.version;
-    const entry = (pending = { doc, version, start: Date.now(), opened });
+    const entry = (pending = {
+      doc,
+      version,
+      start: Date.now(),
+      opened,
+      forcing: false,
+    });
     timer = setTimeout(async () => {
       if (
         pending !== entry ||

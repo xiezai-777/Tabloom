@@ -9,7 +9,6 @@ const STYLES = Object.freeze({
     prefix: 1400,
     suffix: 320,
     finishBlock: false,
-    smartTrigger: true,
     symbolBudget: 600,
   }),
   smart: Object.freeze({
@@ -19,7 +18,6 @@ const STYLES = Object.freeze({
     prefix: 4000,
     suffix: 1000,
     finishBlock: false,
-    smartTrigger: true,
     symbolBudget: 1200,
   }),
   full: Object.freeze({
@@ -29,7 +27,6 @@ const STYLES = Object.freeze({
     prefix: 4000,
     suffix: 1000,
     finishBlock: true,
-    smartTrigger: true,
     symbolBudget: 1200,
   }),
 });
@@ -41,7 +38,6 @@ const STYLE_KEYS = Object.freeze([
   "prefix",
   "suffix",
   "finishBlock",
-  "smartTrigger",
 ]);
 
 const TUNING_KEYS = Object.freeze([
@@ -53,19 +49,10 @@ const TUNING_KEYS = Object.freeze([
   "suffix",
   "timeout",
   "stream",
-  "legacyTokens",
-  "adaptive",
-  "adaptiveControls",
-  "incremental",
-  "smartTrigger",
   "style",
   "completeComments",
   "commentCode",
-  "prefetch",
-  "candidates",
   "finishBlock",
-  "commentLines",
-  "commentTokens",
   "systemPrompt",
 ]);
 
@@ -75,7 +62,6 @@ const AUTH_KEYS = Object.freeze([
   "symbolContext",
   "crossFile",
   "diagnostics",
-  "prefetch",
   "autoNext",
   "usageHistory",
 ]);

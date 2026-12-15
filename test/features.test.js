@@ -9,7 +9,7 @@ const {
   measurements,
   stats,
 } = require("../src/services");
-const { learn, snippets } = require("../src/adapt");
+const { snippets } = require("../src/adapt");
 const { build, complete } = require("../src/api");
 const http = require("node:http");
 async function server(t, handler) {
@@ -196,18 +196,6 @@ test("bounded same-workspace related snippets", () => {
     "",
   );
   assert.deepEqual(r, ["WeatherData"]);
-});
-test("length preference responds to per-language feedback; reset discards counts", () => {
-  const learning = learn({ get: () => null, update: () => {} });
-  for (let i = 0; i < 10; i++) {
-    const { group } = learning.choose("java", 4);
-    learning.shown("java", group);
-    if (group === "short") learning.accepted("java", group);
-  }
-  assert.equal(learning.choose("java", 4).maxLines, 1);
-  assert.equal(learning.choose("python", 4).maxLines, 4);
-  learning.clear();
-  assert.equal(learning.choose("java", 4).maxLines, 4);
 });
 for (const scenario of [
   "approve",

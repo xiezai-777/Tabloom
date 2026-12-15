@@ -28,10 +28,10 @@ function recentCompletions() {
       entries.set(key, entry);
       return entry;
     },
-    put(key, { doc, texts, feedback, expanded }) {
+    put(key, { doc, texts }) {
       if (!texts.length) return;
       entries.delete(key);
-      entries.set(key, { doc, texts, feedback, expanded, time: Date.now() });
+      entries.set(key, { doc, texts, time: Date.now() });
       if (entries.size > 50) entries.delete(entries.keys().next().value);
     },
     close(doc) {

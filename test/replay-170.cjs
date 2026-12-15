@@ -61,9 +61,7 @@ async function runProfile(name, url, cfg) {
   let requests = 0,
     cancelled = 0,
     delivered = 0,
-    extraChars = 0,
-    prefetchIssued = 0,
-    prefetchHits = 0;
+    extraChars = 0;
   const firstChunkLatencies = [];
   let now = 10000;
 
@@ -134,16 +132,6 @@ async function runProfile(name, url, cfg) {
     } finally {
       if (cancelTimer) clearTimeout(cancelTimer);
     }
-
-    // Simulate prefetch evaluation on steady steps when prefetch is enabled
-    if (cfg.raw.prefetch && step.kind === "steady") {
-      if (!cfg.useAdaptive || adaptive.allowPrefetch(opt, now)) {
-        prefetchIssued++;
-        const hit = i % 7 === 0; // Low hit rate (~14%) to verify auto-pause
-        if (hit) prefetchHits++;
-        adaptive.recordPrefetch(hit, now);
-      }
-    }
   }
 
   return {
@@ -156,10 +144,6 @@ async function runProfile(name, url, cfg) {
     firstChunkP95Ms: percentile(firstChunkLatencies, 0.95),
     delivered,
     extraChars,
-    prefetchIssued,
-    prefetchHitRate: prefetchIssued
-      ? Number(((prefetchHits * 100) / prefetchIssued).toFixed(1))
-      : null,
   };
 }
 
@@ -187,18 +171,18 @@ async function main() {
     const results = [
       await runProfile("v1.6.1 baseline", url, {
         useAdaptive: false,
-        raw: { completionStyle: "smart", delay: 150, maxLines: 4, maxTokens: 96, prefetch: true },
+        raw: { completionStyle: "smart", delay: 150, maxLines: 4, maxTokens: 96 },
         explicit: { delay: true, maxLines: true, maxTokens: true },
       }),
-      await runProfile("v1.7.0 smart + adaptive", url, {
+      await runProfile("v1.8.2 smart + adaptive", url, {
         useAdaptive: true,
-        raw: { completionStyle: "smart", prefetch: true },
-        controls: { debounce: true, length: true, contextBudget: true, prefetchBudget: true },
+        raw: { completionStyle: "smart" },
+        controls: { debounce: true, length: true, contextBudget: true },
       }),
-      await runProfile("v1.7.0 smart (debounce off)", url, {
+      await runProfile("v1.8.2 smart (debounce off)", url, {
         useAdaptive: true,
-        raw: { completionStyle: "smart", prefetch: true },
-        controls: { debounce: false, length: true, contextBudget: true, prefetchBudget: true },
+        raw: { completionStyle: "smart" },
+        controls: { debounce: false, length: true, contextBudget: true },
       }),
     ];
     console.table(results);

@@ -45,9 +45,7 @@ async function activate(context) {
     resetDefaults,
     migrateUpgrade,
   } = require("./settings").settings(v, ws, globalState);
-  const adaptive = require("./adaptive").createAdaptive(
-    options().adaptiveControls,
-  );
+  const adaptive = require("./adaptive").createAdaptive();
   const access = require("./symbolAccess").symbolAccess(
     v,
     context,
@@ -64,21 +62,7 @@ async function activate(context) {
   );
   subscriptions.push(access, symbols);
   history.configure(options().usageHistory);
-  const memory = require("./cache").completionCache(
-    v,
-    subscriptions,
-    conn,
-    excluded,
-    run,
-    adaptive,
-  );
-  const { forget, learning, acceptance } = require("./adapt").feedbackStore({
-    commands,
-    subscriptions,
-    globalState,
-    config,
-    reset,
-  });
+  const memory = require("./cache").completionCache(v, subscriptions);
   conflicts = require("./conflicts").createConflicts(
     v,
     globalState,
@@ -164,11 +148,9 @@ async function activate(context) {
     resetDefaults: async () => {
       const cleared = await resetDefaults();
       adaptive.reset();
-      await forget();
       return cleared;
     },
     prefs,
-    forget,
     save,
     remove,
     select,
@@ -193,8 +175,6 @@ async function activate(context) {
     ws.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("tabloom.usageHistory"))
         history.configure(options().usageHistory);
-      if (e.affectsConfiguration("tabloom.adaptiveControls"))
-        adaptive.setControls(options().adaptiveControls);
       const visual = e.affectsConfiguration("tabloom.visualEffects");
       if (visual || e.affectsConfiguration("workbench.reduceMotion")) {
         effects.configure();
@@ -238,7 +218,6 @@ async function activate(context) {
     excluded,
     config,
     requests,
-    forget,
     run,
     panel,
   });
@@ -262,7 +241,7 @@ async function activate(context) {
       const opt = options();
       const editOptions = {
         ...opt,
-        maxTokens: config().get("commentTokens"),
+        maxTokens: Math.max(opt.maxTokens ?? 96, 512),
         timeout: timeoutSec ?? resolveNextTimeout(false),
         onFirst,
       };
@@ -287,8 +266,6 @@ async function activate(context) {
     excluded,
     run,
     effects,
-    learning,
-    acceptance,
     ui,
     adaptive,
   });

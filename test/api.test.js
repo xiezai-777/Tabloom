@@ -156,16 +156,22 @@ test("HTTP and stream errors never echo server body", async (t) => {
       (e) => pattern.test(e.message) && !e.message.includes("sensitive"),
     );
 });
-test("legacy chat gateway", () => {
+test("legacy chat gateway uses per-connection compatibility mode", () => {
   const b = JSON.parse(
     build(
-      { protocol: "chat" },
+      { protocol: "chat", compat: true },
       { ...options, legacyTokens: true, reasoning: "default" },
       ctx,
     ).body,
   );
   assert.equal(b.max_tokens, 128);
   assert.ok(!b.reasoning_effort);
+  // The removed global legacyTokens switch is ignored without compat.
+  const plain = JSON.parse(
+    build({ protocol: "chat" }, { ...options, legacyTokens: true }, ctx).body,
+  );
+  assert.equal(plain.max_tokens, undefined);
+  assert.equal(plain.max_completion_tokens, 128);
 });
 async function fixture(t, outputs, protocol = "responses", initial) {
   const called = [];
@@ -327,7 +333,7 @@ async function fixture(t, outputs, protocol = "responses", initial) {
     },
   };
 }
-test("prefetch, partial typing, candidate expansion and editor commands", async (t) => {
+test("partial typing reuse, single candidate, no prefetch and editor commands", async (t) => {
   const fx = await fixture(t, ["a + b;", " + c;", " + d;", " + e;"]);
   const { doc, provider, vscode, commands, settings, called } = fx;
   vscode.window.activeTextEditor = { document: doc };
@@ -338,30 +344,27 @@ test("prefetch, partial typing, candidate expansion and editor commands", async 
       { triggerKind },
       { onCancellationRequested: () => ({ dispose() {} }) },
     );
+  // Removed settings left in an old settings.json are ignored.
   settings.prefetch = true;
   settings.candidates = 3;
   assert.equal((await query(7))[0].insertText, "a + b");
   await new Promise((r) => setTimeout(r, 680));
-  assert.equal(fx.requests, 2);
+  assert.equal(fx.requests, 1);
   doc.version++;
   doc.getText = (r) => "return a;".slice(r.start, r.end);
   assert.equal((await query(8))[0].insertText, " + b");
+  assert.equal(fx.requests, 1);
   doc.version++;
   doc.getText = (r) => "return a + b;".slice(r.start, r.end);
   assert.equal((await query(12))[0].insertText, " + c");
   assert.equal(fx.requests, 2);
-  assert.equal((await query(12, 0)).length, 3);
-  assert.equal(fx.requests, 4);
-  await query(12, 0);
-  assert.equal(fx.requests, 4);
-  for (const action of [
-    "showNext",
-    "showPrevious",
-    "acceptNextWord",
-    "acceptNextLine",
-  ])
+  assert.equal((await query(12, 0)).length, 1);
+  assert.equal(fx.requests, 2);
+  for (const action of ["acceptNextWord", "acceptNextLine"])
     await commands["tabloom." + action]();
   assert.equal(called.at(-1), "editor.action.inlineSuggest.acceptNextLine");
+  assert.equal(commands["tabloom.showNext"], undefined);
+  assert.equal(commands["tabloom.forget"], undefined);
 });
 test("VS Code adapter: setup, debounce, insertion, cache, exclusion, stale edit and pause", async (t) => {
   const fx = await fixture(t);

@@ -17,7 +17,6 @@ function commandsFor(
     excluded,
     config,
     requests,
-    forget,
     run,
     panel,
   },
@@ -159,16 +158,10 @@ function commandsFor(
       if (!ctrl.signal.aborted || e.name !== "AbortError") throw e;
     }
   }
-  for (const action of [
-    "acceptNextLine",
-    "acceptNextWord",
-    "showNext",
-    "showPrevious",
-  ])
+  for (const action of ["acceptNextLine", "acceptNextWord"])
     register(action, () =>
       commands.executeCommand("editor.action.inlineSuggest." + action),
     );
-  register("forget", forget);
   register("inspectStyle", async () => {
     const doc = w.activeTextEditor?.document,
       opt = options();

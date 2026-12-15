@@ -3,15 +3,12 @@
 
 const MIN_TIMING_SAMPLES = 8;
 const MIN_LATENCY_SAMPLES = 6;
-const MIN_PREFETCH_SAMPLES = 6;
 const WINDOW_SIZE = 20;
-const PREFETCH_COOLDOWN_MS = 10 * 60 * 1000;
 
 const DEFAULT_CONTROLS = Object.freeze({
   debounce: true,
   length: true,
   contextBudget: true,
-  prefetchBudget: true,
 });
 
 const BRACE_LANGUAGES =
@@ -79,7 +76,6 @@ function resolveControls(overrides) {
     debounce: overrides?.debounce !== false,
     length: overrides?.length !== false,
     contextBudget: overrides?.contextBudget !== false,
-    prefetchBudget: overrides?.prefetchBudget !== false,
   };
 }
 
@@ -91,9 +87,6 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
   let outcomes = [];
   /** @type {Map<string, number[]>} */
   const latencies = new Map();
-  /** @type {boolean[]} */
-  let prefetchAttempts = [];
-  let prefetchPausedUntil = 0;
   let lastEditAt = 0;
 
   /**
@@ -115,9 +108,6 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
       contextBudget:
         baseControls.contextBudget &&
         opt.adaptiveControls.contextBudget !== false,
-      prefetchBudget:
-        baseControls.prefetchBudget &&
-        opt.adaptiveControls.prefetchBudget !== false,
     };
   }
 
@@ -148,20 +138,6 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     const list = latencies.get(connectionId) || [];
     pushBounded(list, Math.round(ms));
     latencies.set(connectionId, list);
-  }
-
-  /**
-   * @param {boolean} hit
-   * @param {number} [now]
-   */
-  function recordPrefetch(hit, now = Date.now()) {
-    pushBounded(prefetchAttempts, Boolean(hit));
-    if (prefetchAttempts.length >= MIN_PREFETCH_SAMPLES) {
-      const hits = prefetchAttempts.filter(Boolean).length;
-      if (hits / prefetchAttempts.length < 0.15) {
-        prefetchPausedUntil = now + PREFETCH_COOLDOWN_MS;
-      }
-    }
   }
 
   /**
@@ -307,23 +283,6 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     return { prefix, suffix, symbolBudget };
   }
 
-  /**
-   * Never enables prefetch unless explicitly allowed by user settings.
-   * Auto-pauses when prefetch hit rate falls below threshold after enough samples.
-   * @param {Record<string, any>} opt
-   * @param {number} [now]
-   */
-  function allowPrefetch(opt, now = Date.now()) {
-    if (!opt?.prefetch) return false;
-    if (!controlsFor(opt).prefetchBudget) return true;
-    if (prefetchPausedUntil > now) return false;
-    if (prefetchPausedUntil && prefetchPausedUntil <= now) {
-      prefetchPausedUntil = 0;
-      prefetchAttempts = [];
-    }
-    return true;
-  }
-
   function reset(connectionId) {
     if (connectionId) {
       latencies.delete(connectionId);
@@ -332,17 +291,12 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     keyIntervals = [];
     outcomes = [];
     latencies.clear();
-    prefetchAttempts = [];
-    prefetchPausedUntil = 0;
     lastEditAt = 0;
   }
 
-  function snapshot(connectionId, now = Date.now()) {
+  function snapshot(connectionId) {
     const cancelRate = outcomes.length
       ? outcomes.filter((x) => x === "cancelled").length / outcomes.length
-      : null;
-    const hitRate = prefetchAttempts.length
-      ? prefetchAttempts.filter(Boolean).length / prefetchAttempts.length
       : null;
     const samples = connectionId ? latencies.get(connectionId) || [] : [];
     return {
@@ -352,9 +306,6 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
       medianInterval: median(keyIntervals),
       latencySamples: samples.length,
       medianLatency: median(samples),
-      prefetchSamples: prefetchAttempts.length,
-      prefetchHitRate: hitRate,
-      prefetchPaused: prefetchPausedUntil > now,
     };
   }
 
@@ -362,11 +313,9 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     recordEdit,
     recordOutcome,
     recordLatency,
-    recordPrefetch,
     debounceMs,
     resolveLength,
     resolveContextBudget,
-    allowPrefetch,
     reset,
     snapshot,
     setControls(next) {
@@ -383,5 +332,4 @@ module.exports = {
   DEFAULT_CONTROLS,
   MIN_TIMING_SAMPLES,
   MIN_LATENCY_SAMPLES,
-  MIN_PREFETCH_SAMPLES,
 };

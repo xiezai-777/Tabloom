@@ -333,9 +333,9 @@ function parseEdit(raw, ctx) {
   }
   if (!edit || (typeof edit === "object" && !Object.keys(edit).length)) return;
   function invalid() {
-    const error = Error(tr("建议与原文不匹配，已忽略"));
-    error.code = "STALE_EDIT";
-    throw error;
+    throw Object.assign(Error(tr("建议与原文不匹配，已忽略")), {
+      code: "STALE_EDIT",
+    });
   }
   if (
     !Number.isInteger(edit.line) ||

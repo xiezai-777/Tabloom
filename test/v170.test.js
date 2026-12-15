@@ -156,7 +156,7 @@ test("checked-in workspace settings cannot expand authorization or remove exclus
   assert.equal(opt.symbolContext, false);
   assert.equal(opt.crossFile, false);
   assert.equal(opt.diagnostics, false);
-  assert.equal(opt.prefetch, false);
+  assert.equal(opt.prefetch, undefined);
   assert.equal(opt.autoNext, false);
   assert.equal(opt.usageHistory, false);
   assert.deepEqual(opt.excludedLanguages, ["plaintext", "log"]);
@@ -321,25 +321,31 @@ test("adaptive context budget drops low-priority symbols before cursor code and 
   assert.equal(bFast.prefix, 4000);
 });
 
-test("adaptive prefetch never runs when disallowed and pauses on low hit rate", () => {
+test("1.8.2 removes prefetch, candidates and legacy learning from adaptive and manifest", () => {
   const adaptive = createAdaptive();
-  assert.equal(adaptive.allowPrefetch({ prefetch: false }), false);
-  assert.equal(adaptive.allowPrefetch({ prefetch: true }, 1000), true);
-  for (let i = 0; i < 6; i++) adaptive.recordPrefetch(false, 1000 + i);
-  assert.equal(adaptive.allowPrefetch({ prefetch: true }, 2000), false);
-  // Kill switch disables auto-pause
-  assert.equal(
-    adaptive.allowPrefetch(
-      { prefetch: true, adaptiveControls: { prefetchBudget: false } },
-      2000,
-    ),
-    true,
-  );
+  assert.equal(adaptive.allowPrefetch, undefined);
+  assert.equal(adaptive.recordPrefetch, undefined);
+  const props = Object.keys(manifest.contributes.configuration.properties);
+  assert.equal(props.length, 21);
+  for (const removed of [
+    "candidates",
+    "prefetch",
+    "adaptive",
+    "adaptiveControls",
+    "incremental",
+    "smartTrigger",
+    "legacyTokens",
+    "commentLines",
+    "commentTokens",
+  ])
+    assert(!props.includes("tabloom." + removed), "still registered: " + removed);
 });
 
-test("command palette shows exactly 5 primary commands while preserving all 20 IDs and keybindings", () => {
+test("command palette shows exactly 5 primary commands while preserving all 17 IDs and keybindings", () => {
   const allCommands = manifest.contributes.commands.map((c) => c.command);
-  assert.equal(allCommands.length, 20);
+  assert.equal(allCommands.length, 17);
+  for (const removed of ["tabloom.showNext", "tabloom.showPrevious", "tabloom.forget"])
+    assert(!allCommands.includes(removed));
   const hidden = new Set(
     manifest.contributes.menus.commandPalette
       .filter((m) => m.when === "false")

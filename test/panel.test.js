@@ -33,7 +33,6 @@ function panel() {
                   "autoNext",
                   "usageHistory",
                   "finishBlock",
-                  "prefetch",
                   "crossFile",
                   "symbolContext",
                   "diagnostics",
@@ -42,9 +41,7 @@ function panel() {
                   "commentCode",
                   "auto",
                   "stream",
-                  "legacyTokens",
                   "visualEffects",
-                  "adaptive",
                   "copilotLink",
                 ].includes(id)
               ? "checkbox"

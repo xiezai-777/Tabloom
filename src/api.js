@@ -115,7 +115,7 @@ function build(p, opt, context) {
     Object.assign(body, {
       options: {
         num_predict: opt.maxTokens,
-        temperature: opt.variant ? 0.25 * opt.variant : 0.1,
+        temperature: 0.1,
       },
     });
     if (isFim(p, context)) {
@@ -139,11 +139,8 @@ function build(p, opt, context) {
       body.max_tokens = opt.maxTokens;
     } else {
       body.messages.unshift({ role: "system", content: system });
-      body[
-        p.compat || opt.legacyTokens || deepSeek
-          ? "max_tokens"
-          : "max_completion_tokens"
-      ] = opt.maxTokens;
+      body[p.compat || deepSeek ? "max_tokens" : "max_completion_tokens"] =
+        opt.maxTokens;
     }
   }
   if (completion) {

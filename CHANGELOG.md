@@ -1,3 +1,19 @@
+# Tabloom 1.8.2
+
+- **配置与代码深度瘦身（30 → 21 项设置，20 → 17 条命令）**：
+  - 移除低收益/高竞态功能：`tabloom.candidates`（固定单候选，移除 `showNext` / `showPrevious`）、`tabloom.prefetch`（移除空闲推测预取状态机）以及已被补全风格取代的旧版 `tabloom.adaptive` 学习器（移除 `tabloom.forget` 与面板重置学习按钮）。
+  - 收拢冗余开关：`incremental`、`smartTrigger` 与内置自适应调节改为常驻默认行为（显式设置对应参数仍自动覆盖）；移除与连接级「兼容模式」重复的全局 `legacyTokens`；移除命名错位的 `commentLines` / `commentTokens`，注释生成代码与 `next-edit` 统一内部保底（16 行 / `max(maxTokens, 512)`）。老用户 `settings.json` 中的残留旧键会被静默忽略。
+- **全仓类型安全与 CI 强校验**：[jsconfig.json](jsconfig.json) 开启全局 `"checkJs": true` 覆盖全部 `src/**/*.js`，并在 GitHub Actions CI 接入 `npm ci && npm run typecheck` 硬卡点。
+- **国际化完整性单测**：[test/locale.test.js](test/locale.test.js) 新增源码 `tr(...)` 与 `media/panel.html` `{{...}}` 全量静态扫描，防止中文文案改动后英文翻译静默回退。
+
+## English
+
+- **Streamlined settings & codebase (30 → 21 settings, 20 → 17 commands)**:
+  - Removed low-value / high-complexity features: `tabloom.candidates` (fixed single candidate; dropped `showNext` / `showPrevious`), `tabloom.prefetch` (removed speculative prefetch state machine), and the legacy `tabloom.adaptive` learner superseded by completion styles (dropped `tabloom.forget`).
+  - Consolidated redundant switches: `incremental`, `smartTrigger`, and built-in adaptation are now always active (while still yielding to explicit user overrides); removed global `legacyTokens` in favor of per-connection **Compatibility** mode; removed misnamed `commentLines` / `commentTokens` in favor of built-in defaults (16 lines / `max(maxTokens, 512)` for comment-to-code and next-edit). Leftover legacy keys in existing `settings.json` files are ignored cleanly.
+- **Full-repo type safety in CI**: Enabled global `"checkJs": true` in `jsconfig.json` across all `src/**/*.js` files and added `npm ci && npm run typecheck` to GitHub Actions CI.
+- **Automated i18n completeness gate**: Extended `test/locale.test.js` to statically scan every `tr(...)` call in `src/` and `media/` alongside `panel.html` placeholders against `src/en.json`.
+
 # Tabloom 1.8.1
 
 - **多语言 LSP 项目符号扩展至 Python、Go 与 Rust（零新增开关）**：复用现有按工作区文件夹授权的「项目上下文」，借助 VS Code 原生 LSP（定义跳转、类型定义跳转与文档符号结构）配合确定性本地路径回退与 4 路有界并发预热，为 Python、Go、Rust 原生 FIM 补全提供可见函数、类、结构体、接口、Trait、Enum 与方法签名，并补齐多语言声明注释回声过滤。

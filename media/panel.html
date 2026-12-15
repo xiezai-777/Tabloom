@@ -230,19 +230,11 @@
 </div>
 
 <div class="advGroup">
-<h3>{{触发与成本}}</h3>
+<h3>{{触发与超时}}</h3>
 <div class="pair">
 <label class="settingField" data-key="delay"><span>{{触发延迟 (ms)}} <span class="customTag" hidden>{{已自定义}}</span></span><input type="number" min="0" max="3000" id="delay"></label>
 <label class="settingField" data-key="timeout"><span>{{请求超时 (秒)}} <span class="customTag" hidden>{{已自定义}}</span></span><input type="number" min="1" max="120" id="timeout"></label>
 </div>
-<label class="settingCheck" data-key="prefetch">
-<input type="checkbox" id="prefetch">
-<span><strong>{{智能预取}}</strong> <em>{{额外调用}}</em> <span class="customTag" hidden>{{已自定义}}</span><small>{{空闲后预取下一段，低命中自动暂停}}</small></span>
-</label>
-<label class="settingField" data-key="candidates"><span>{{手动候选数}} <span class="customTag" hidden>{{已自定义}}</span></span>
-<span class="select"><select id="candidates"><option value="1">{{1 条}}</option><option value="2">{{2 条}}</option><option value="3">{{3 条}}</option></select><i data-i="down"></i></span>
-</label>
-<p id="extra" hidden class="caption">{{Chat 每增加一条候选，额外请求一次。FIM 仅请求一次。}}</p>
 </div>
 
 <div class="advGroup">
@@ -302,16 +294,8 @@
 <span><strong>{{流式接收}}</strong></span>
 </label>
 <label class="settingCheck">
-<input type="checkbox" id="legacyTokens">
-<span><strong>{{兼容旧 Chat 网关}}</strong><small>{{改用 max_tokens}}</small></span>
-</label>
-<label class="settingCheck">
 <input type="checkbox" id="visualEffects">
 <span><strong>{{视觉反馈}}</strong></span>
-</label>
-<label class="settingCheck">
-<input type="checkbox" id="adaptive">
-<span><strong>{{按语言自适应学习}}</strong></span>
 </label>
 </div>
 
@@ -338,7 +322,6 @@
 <div class="buttons advActions">
 <button type="submit" id="saveAdvanced" class="primary">{{保存高级修改}}</button>
 <button type="button" id="resetDefaultsBtn">{{恢复智能默认}}</button>
-<button type="button" id="forget"><i data-i="refresh"></i>{{重置学习记录}}</button>
 <button type="button" id="openSettings" class="link">{{VS Code 设置}}</button>
 <button type="button" class="link" data-doc="top">{{高级文档}}</button>
 </div>

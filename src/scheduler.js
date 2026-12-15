@@ -6,8 +6,8 @@ const { isFim, deepSeekFimUrl } = require("./modes");
 const { nextEditProfile } = require("./services");
 const { tune } = require("./latency");
 const { snippets } = require("./adapt");
-const { randomUUID } = require("node:crypto");
-/** @typedef {{language:string,group:string,id?:string}} Feedback */
+const COMMENT_LINES = 16;
+const LONG_TASK_MIN_TOKENS = 512;
 /** @typedef {{language:string,prefix:string,suffix:string}} CompletionInput */
 function scheduler(
   v,
@@ -24,8 +24,6 @@ function scheduler(
     excluded,
     run,
     effects,
-    learning,
-    acceptance,
     ui,
     adaptive,
   },
@@ -102,7 +100,6 @@ function scheduler(
       }
       if (opt.commentText) {
         opt.maxLines = 1;
-        opt.prefetch = false;
         opt.crossFile = false;
       }
       opt = tune(conn.profile, opt, auto);
@@ -141,10 +138,7 @@ function scheduler(
         ? symbols?.snapshot(doc, prefix, offset, fast, opt.symbolBudget)
         : undefined;
       let symbolKey = snap?.key;
-      if (indexed) {
-        opt.prefetch = false;
-        if (snap) timing.guardSymbols(snap.current);
-      }
+      if (indexed && snap) timing.guardSymbols(snap.current);
       const stale = () =>
         (indexed &&
           (conn.paused ||
@@ -197,45 +191,9 @@ function scheduler(
           prefix,
           suffix,
           opt.prefix,
-          opt.incremental,
         );
-        let texts = cached,
-          feedback = cached ? memory.cache.feedback : undefined;
-        const ahead = memory.speculative;
-        const match =
-          ahead &&
-          !indexed &&
-          ahead.styleKey === styleKey &&
-          ahead.symbolKey === symbolKey &&
-          ahead.kind === kind &&
-          ahead.fast === fast &&
-          ahead.doc === doc &&
-          ahead.offset === offset &&
-          ahead.prefix === prefix &&
-          ahead.suffix === suffix &&
-          ahead.language === doc.languageId &&
-          Date.now() - ahead.time < 15000;
-        if (!cached && !match) memory.stopAhead(false);
-        if (match && ahead.texts.length) {
-          texts = ahead.texts;
-          feedback = undefined;
-          memory.stopAhead(true);
-          memory.cache = {
-            kind,
-            fast,
-            styleKey,
-            doc,
-            language: doc.languageId,
-            version,
-            offset,
-            prefix,
-            suffix,
-            texts,
-            time: Date.now(),
-          };
-        }
-        const count = auto || isFim(p) ? 1 : opt.candidates;
-        if (!texts && auto && opt.smartTrigger && !match) {
+        let texts = cached;
+        if (!texts && auto) {
           const reason = smart.suppression(
             prefix,
             suffix,
@@ -248,10 +206,7 @@ function scheduler(
             return [];
           }
         }
-        if (
-          !texts ||
-          (!auto && texts.length < count && !memory.cache?.expanded)
-        ) {
+        if (!texts) {
           if (auto)
             await require("node:timers/promises").setTimeout(
               Math.max(0, waitDelay - (timing.elapsed || 0)),
@@ -259,182 +214,123 @@ function scheduler(
               { signal: controller.signal },
             );
           if (stale()) return [];
-          if (match && memory.speculative === ahead && ahead.texts.length) {
-            texts = ahead.texts;
-            memory.stopAhead(true);
-            memory.cache = {
-              kind,
-              fast,
-              styleKey,
+          ui.failure = "";
+          ui.render();
+          triggers.log(
+            (auto ? tr("自动") : tr("手动")) + tr("请求 · ") + doc.languageId,
+          );
+          if (indexed && !snap) {
+            snap = symbols?.snapshot(
               doc,
-              language: doc.languageId,
-              version,
-              offset,
               prefix,
-              suffix,
-              texts,
-              time: Date.now(),
-            };
-          } else {
-            memory.stopAhead(false);
-            ui.failure = "";
-            ui.render();
-            triggers.log(
-              (auto ? tr("自动") : tr("手动")) + tr("请求 · ") + doc.languageId,
+              offset,
+              fast,
+              opt.symbolBudget,
             );
-            if (indexed && !snap) {
-              snap = symbols?.snapshot(
-                doc,
-                prefix,
-                offset,
-                fast,
-                opt.symbolBudget,
-              );
-              if (snap) {
-                timing.guardSymbols(snap.current);
-                symbolKey = snap.key;
-                key = styleKey + symbolKey + kind + memory.recent.key(doc, fast, prefix, suffix);
-              }
-            }
-            const input = { language: doc.languageId, prefix, suffix };
             if (snap) {
-              input.symbols = snap.symbols;
-              opt.symbolCurrent = () => !stale();
+              timing.guardSymbols(snap.current);
+              symbolKey = snap.key;
+              key =
+                styleKey +
+                symbolKey +
+                kind +
+                memory.recent.key(doc, fast, prefix, suffix);
             }
-            if (!isFim(p)) {
-              if (opt.crossFile) {
-                const related = snippets(
-                  doc,
-                  ws.textDocuments,
-                  (uri) => ws.getWorkspaceFolder(uri),
-                  (d) => excluded(d, opt),
-                  prefix,
-                  suffix,
-                );
-                if (related.length) input.related = related;
-              }
-              if (opt.style) {
-                const style = smart.projectStyle(v, doc, (d) =>
-                  excluded(d, opt),
-                );
-                if (Object.keys(style).length) input.style = style;
-              }
-              if (opt.diagnostics) {
-                const issues = smart.diagnostics(v, doc, pos);
-                if (issues.length) input.diagnostics = issues;
-              }
-            }
-            if (opt.commentMode) {
-              opt.maxLines = opt.commentLines;
-              opt.maxTokens = opt.commentTokens;
-            } else if (opt.adaptive && auto && opt.maxLines > 1) {
-              const choice = learning.choose(doc.languageId, opt.maxLines);
-              feedback = { language: doc.languageId, group: choice.group };
-              opt.maxLines = choice.maxLines;
-            }
-            // Only the official FIM route has a known Chat counterpart. Keep
-            // FIM context boundaries and the single-candidate request budget.
-            const target =
-              opt.commentMode && deepSeekFimUrl(p) ? nextEditProfile(p) : p;
-            stopWaiting = ui.waiting(controller.signal);
-            requested = true;
-            const reqStarted = Date.now();
-            texts = await smart.generate(
-              count,
-              texts || [],
-              async (variant) => {
-                const child = new AbortController(),
-                  cancel = () => child.abort();
-                controller.signal.addEventListener("abort", cancel, {
-                  once: true,
-                });
-                try {
-                  timing.tracker?.request();
-                  return await run(
-                    target,
-                    {
-                      ...opt,
-                      variant,
-                      onFirst: stopWaiting,
-                      onPartial:
-                        variant === 0 && opt.stream
-                          ? snap
-                            ? (text) => {
-                                if (!stale()) emit(text);
-                              }
-                            : emit
-                          : undefined,
-                    },
-                    input,
-                    child,
-                  );
-                } finally {
-                  controller.signal.removeEventListener("abort", cancel);
-                }
-              },
-            );
-            if (stale()) {
-              if (
-                controller.signal.aborted &&
-                controller.signal.reason?.name !== "TimeoutError"
-              )
-                recordOutcome("cancelled");
-              return [];
-            }
-            recordOutcome("completed");
-            if (!texts.length) return [];
-            adaptive?.recordLatency(p.id, Date.now() - reqStarted);
-            memory.cache = {
-              kind,
-              fast,
-              styleKey,
-              doc,
-              language: doc.languageId,
-              version,
-              offset,
-              prefix,
-              suffix,
-              texts,
-              feedback,
-              time: Date.now(),
-              symbolKey,
-              expanded: !auto,
-            };
-            if (
-              !opt.symbolContext &&
-              isFim(p) &&
-              !opt.commentText &&
-              !opt.commentMode
-            )
-              completed?.(doc);
-            if (auto) memory.prefetch(memory.cache, p, opt, input);
           }
+          const input = { language: doc.languageId, prefix, suffix };
+          if (snap) {
+            input.symbols = snap.symbols;
+            opt.symbolCurrent = () => !stale();
+          }
+          if (!isFim(p)) {
+            if (opt.crossFile) {
+              const related = snippets(
+                doc,
+                ws.textDocuments,
+                (uri) => ws.getWorkspaceFolder(uri),
+                (d) => excluded(d, opt),
+                prefix,
+                suffix,
+              );
+              if (related.length) input.related = related;
+            }
+            if (opt.style) {
+              const style = smart.projectStyle(v, doc, (d) => excluded(d, opt));
+              if (Object.keys(style).length) input.style = style;
+            }
+            if (opt.diagnostics) {
+              const issues = smart.diagnostics(v, doc, pos);
+              if (issues.length) input.diagnostics = issues;
+            }
+          }
+          if (opt.commentMode) {
+            opt.maxLines = COMMENT_LINES;
+            opt.maxTokens = Math.max(opt.maxTokens ?? 96, LONG_TASK_MIN_TOKENS);
+          }
+          // Only the official FIM route has a known Chat counterpart. Keep
+          // FIM context boundaries and the single-candidate request budget.
+          const target =
+            opt.commentMode && deepSeekFimUrl(p) ? nextEditProfile(p) : p;
+          stopWaiting = ui.waiting(controller.signal);
+          requested = true;
+          const reqStarted = Date.now();
+          timing.tracker?.request();
+          const result = await run(
+            target,
+            {
+              ...opt,
+              onFirst: stopWaiting,
+              onPartial: opt.stream
+                ? snap
+                  ? (text) => {
+                      if (!stale()) emit(text);
+                    }
+                  : emit
+                : undefined,
+            },
+            input,
+            controller,
+          );
+          texts = result?.trim() ? [result] : [];
+          if (stale()) {
+            if (
+              controller.signal.aborted &&
+              controller.signal.reason?.name !== "TimeoutError"
+            )
+              recordOutcome("cancelled");
+            return [];
+          }
+          recordOutcome("completed");
+          if (!texts.length) return [];
+          adaptive?.recordLatency(p.id, Date.now() - reqStarted);
+          memory.cache = {
+            kind,
+            fast,
+            styleKey,
+            doc,
+            language: doc.languageId,
+            version,
+            offset,
+            prefix,
+            suffix,
+            texts,
+            time: Date.now(),
+            symbolKey,
+          };
+          if (
+            !opt.symbolContext &&
+            isFim(p) &&
+            !opt.commentText &&
+            !opt.commentMode
+          )
+            completed?.(doc);
         }
         if (stale() || !texts?.length) return [];
         ui.failure = "";
-        if (feedback && !feedback.id) {
-          feedback.id = randomUUID();
-          if (acceptance.size >= 100)
-            acceptance.delete(acceptance.keys().next().value);
-          acceptance.set(feedback.id, feedback);
-          void learning.shown(feedback.language, feedback.group);
-        }
-        memory.recent.put(key, {
-          doc,
-          texts,
-          feedback,
-          expanded: memory.cache?.expanded,
-        });
-        return texts.map((text) => {
-          const item = new v.InlineCompletionItem(text, new v.Range(pos, pos));
-          if (feedback)
-            item.command = {
-              command: "tabloom.accepted",
-              title: tr("记录本地接受次数"),
-              arguments: [feedback.id],
-            };
-          return item;
-        });
+        memory.recent.put(key, { doc, texts });
+        return texts.map(
+          (text) => new v.InlineCompletionItem(text, new v.Range(pos, pos)),
+        );
       } catch (e) {
         if (
           requested &&
@@ -469,7 +365,6 @@ function scheduler(
   function suspend() {
     triggers.clear();
     provider.suspend();
-    memory.stopAhead();
     void v.commands.executeCommand("editor.action.inlineSuggest.hide");
   }
   return { provider, triggers, clear, suspend };

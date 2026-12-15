@@ -15,11 +15,6 @@ function systemPrompt(opt) {
     opt.commentMode
       ? "Implement the intent of the preceding comment (including Chinese) as working code. Do not repeat or translate the comment. Complete the function or block within the limit."
       : "",
-    opt.variant === 1
-      ? "Suggest a different, concise implementation using the existing language idioms."
-      : opt.variant === 2
-        ? "Prefer an alternative implementation handling edge cases defensively."
-        : "",
     "Output ONLY the code to insert between prefix and suffix, up to " +
       (opt.maxLines +
         (opt.commentMode && opt.finishBlock
@@ -161,16 +156,7 @@ function projectStyle(v, doc, excluded) {
   );
 }
 const norm = (s) => s.replace(/\r\n/g, "\n");
-function reuse(
-  cache,
-  doc,
-  version,
-  offset,
-  prefix,
-  suffix,
-  limit,
-  incremental,
-) {
+function reuse(cache, doc, version, offset, prefix, suffix, limit) {
   if (
     !cache ||
     cache.doc !== doc ||
@@ -182,7 +168,7 @@ function reuse(
   const n = offset - cache.offset;
   if (!n && version === cache.version && cache.prefix === prefix)
     return cache.texts;
-  if (n <= 0 || !incremental || n > prefix.length) return;
+  if (n <= 0 || n > prefix.length) return;
   const added = prefix.slice(-n);
   if ((cache.prefix + added).slice(-limit) !== prefix) return;
   const typed = norm(added);
@@ -191,26 +177,6 @@ function reuse(
     .map((t) => t.slice(typed.length))
     .filter((t) => t.trim());
   return from.length ? from : undefined;
-}
-async function generate(count, seed, run) {
-  const variants = Array.from(
-    { length: Math.max(0, count - seed.length) },
-    (_, i) => run(i + seed.length),
-  );
-  const results = await Promise.allSettled(variants);
-  const texts = Array.from(
-    new Set(
-      [
-        ...seed,
-        ...results.filter((r) => r.status === "fulfilled").map((r) => r.value),
-      ].filter((t) => t?.trim()),
-    ),
-  );
-  if (!texts.length) {
-    const failed = results.find((r) => r.status === "rejected");
-    if (failed) throw failed.reason;
-  }
-  return texts;
 }
 module.exports = {
   DEFAULT_PROMPT,
@@ -222,5 +188,4 @@ module.exports = {
   projectStyle,
   inferStyle,
   reuse,
-  generate,
 };

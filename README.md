@@ -38,7 +38,7 @@ All four clips were recorded in local VS Code with Tabloom making real requests 
 ### 隐私与授权说明
 
 - **零运行时依赖与自带连接**：纯 Node 与 VS Code 原生 API 实现，无第三方运行时依赖、无中转服务；代码仅直接发往你在面板确认过的 API 端点或本机 Ollama；API 密钥仅保存在 VS Code `SecretStorage` 中。
-- **严格隔离扩展授权**：项目符号与已打开文件片段（跨文件上下文）分开管理，开启其一不会自动开启另一项。仓库内的 `.vscode/settings.json` 无法替用户开启项目符号、跨文件片段、错误诊断、预取、自动下一处编辑或本地历史，也无法取消排除规则。
+- **严格隔离扩展授权**：项目符号与已打开文件片段（跨文件上下文）分开管理，开启其一不会自动开启另一项。仓库内的 `.vscode/settings.json` 无法替用户开启项目符号、跨文件片段、错误诊断、自动下一处编辑或本地历史，也无法取消排除规则。
 - **自动跳过敏感文件**：`.env*`、私钥（`.pem`/`.key`/`id_rsa` 等）、`.npmrc`、`.aws/credentials`、`.git/config` 和 `settings.json` 始终自动排除。
 - **零源码统计**：本机七天统计默认关闭，开启后仅保存匿名计数与耗时分桶，不记录源码、路径、地址、提示词或密钥。
 
@@ -66,7 +66,7 @@ All four clips were recorded in local VS Code with Tabloom making real requests 
 ### Privacy & authorization
 
 - **Zero runtime dependencies & bring your own endpoint**: Built purely on Node.js and VS Code APIs with zero runtime dependencies and no proxy server. Code goes straight to the endpoint you approve or local Ollama, and API keys stay inside VS Code `SecretStorage`.
-- **Strict opt-in isolation**: Project Symbols and open-file cross-file snippets are managed separately—enabling one never enables the other. Checked-in `.vscode/settings.json` files can never opt you into project symbols, cross-file snippets, diagnostics, prefetch, automatic next edits, or usage history, nor remove exclusions.
+- **Strict opt-in isolation**: Project Symbols and open-file cross-file snippets are managed separately—enabling one never enables the other. Checked-in `.vscode/settings.json` files can never opt you into project symbols, cross-file snippets, diagnostics, automatic next edits, or usage history, nor remove exclusions.
 - **Automatic sensitive-path exclusions**: `.env*`, private keys (`.pem`, `.key`, `id_rsa`, etc.), `.npmrc`, `.aws/credentials`, `.git/config`, and `settings.json` are always skipped before reading.
 - **No source in history**: Local 7-day history is off by default and stores only anonymous counts and latency buckets—never source code, paths, URLs, prompts, or keys.
 

@@ -18,7 +18,7 @@ const DOC_SECTIONS = {
   protocols: "#protocols--endpoints",
   styles: "#routing--completion-styles",
   adaptive: "#adaptive-strategies--guardrails",
-  cache: "#caching-prefetch--streaming",
+  cache: "#caching--streaming",
   truncation: "#language-truncation--symbol-resolution",
   metrics: "#metrics--7-day-local-history",
 };
@@ -154,9 +154,6 @@ function dashboard(api) {
             await api.clearHistory?.();
             update();
             return send("notice", { text: tr("已清空本地历史") });
-          case "forget":
-            await api.forget?.();
-            return send("notice", { text: tr("已重置") });
           case "systemMotion":
             return api.systemMotion?.(msg.data);
           case "ready":

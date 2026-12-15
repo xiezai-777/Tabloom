@@ -539,8 +539,6 @@ function provider(t, run) {
     delay: 0,
     stream: true,
     auto: true,
-    prefetch: true,
-    incremental: true,
   };
   let key = "move";
   const symbols = {
@@ -591,17 +589,15 @@ function provider(t, run) {
     },
   };
 }
-test("recent, incremental and speculative caches respect dependency revisions", async (t) => {
+test("recent and incremental caches respect dependency revisions", async (t) => {
   let calls = 0;
   const h = provider(t, async (p, opt, input) => {
     calls++;
-    assert.equal(opt.prefetch, false);
     return input.symbols[0].members[0].split(" ").at(-1);
   });
   assert.deepEqual(await h.ask(), ["move()"]);
   assert.deepEqual(await h.ask(), ["move()"]);
   assert.equal(calls, 1);
-  assert.equal(h.memory.speculative, undefined);
   h.rename("moved");
   assert.deepEqual(await h.ask(), ["moved()"]);
   h.type("m");
@@ -631,7 +627,6 @@ for (const action of ["rename", "disable", "switch", "pause", "untrust"]) {
     release.resolve();
     assert.deepEqual(await request, []);
     assert.equal(h.memory.cache, undefined);
-    assert.equal(h.memory.speculative, undefined);
   });
 }
 test("active stream refresh does not deliver a stale partial after rename", async (t) => {

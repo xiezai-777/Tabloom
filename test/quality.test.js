@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const { Script } = require("node:vm");
 const { clean } = require("../src/api");
 const { snippets } = require("../src/adapt");
-const { generate } = require("../src/smart");
 
 function insert(prefix, raw, suffix, language = "javascript") {
   return clean(raw, { prefix, suffix, language }, 12);
@@ -60,9 +59,9 @@ test("keep distinct repeated statements and occurrences of suffix inside strings
 });
 test("invalid candidates are removed independently", async () => {
   const raw = ["a + * b", "a[b)", "a + b"];
-  const results = await generate(3, [], async (i) =>
-    insert("const answer = ", raw[i], ";"),
-  );
+  const results = raw
+    .map((r) => insert("const answer = ", r, ";"))
+    .filter(Boolean);
   assert.deepEqual(results, ["a + b"]);
   assert.equal(insert("return ", "foo(x]", "", "python"), "");
   assert.equal(

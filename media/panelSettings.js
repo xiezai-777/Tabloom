@@ -9,20 +9,11 @@ const SETTING_LABELS = {
   prefix: tr("光标前字符数"),
   suffix: tr("光标后字符数"),
   finishBlock: tr("语法边界收尾"),
-  smartTrigger: tr("智能触发"),
   timeout: tr("请求超时 (秒)"),
   stream: tr("流式接收"),
-  legacyTokens: tr("兼容旧 Chat 网关"),
-  adaptive: tr("按语言自适应学习"),
-  adaptiveControls: tr("自适应策略开关"),
-  incremental: tr("增量补全"),
   style: tr("识别项目风格"),
   completeComments: tr("补全注释文本"),
   commentCode: tr("注释生成代码"),
-  prefetch: tr("智能预取"),
-  candidates: tr("手动候选数"),
-  commentLines: tr("注释生成行数"),
-  commentTokens: tr("注释与编辑 Token 上限"),
   systemPrompt: tr("系统提示词"),
   "connection.fast": tr("连接低延迟模式"),
 };
@@ -33,8 +24,6 @@ const ADVANCED_FIELDS = [
   "finishBlock",
   "delay",
   "timeout",
-  "prefetch",
-  "candidates",
   "excludedLanguages",
   "crossFile",
   "symbolContext",
@@ -45,17 +34,11 @@ const ADVANCED_FIELDS = [
   "systemPrompt",
   "auto",
   "stream",
-  "legacyTokens",
   "visualEffects",
-  "adaptive",
 ];
 
 function counter() {
   $("counter").textContent = ($("systemPrompt").value || "").length + " / 4000";
-}
-
-function costs() {
-  $("extra").hidden = Number($("candidates").value) <= 1;
 }
 
 function renderStyles() {
@@ -171,7 +154,6 @@ function syncPrefsToForm(prefs) {
     }
   }
   counter();
-  costs();
 }
 
 function renderResetPreview(m) {
@@ -275,7 +257,6 @@ for (const fieldId of ADVANCED_FIELDS) {
   if (!f) continue;
   const mark = () => {
     dirtyAdvanced.add(fieldId);
-    if (fieldId === "candidates") costs();
   };
   f.onchange = mark;
   if (f.type !== "checkbox" && f.tagName !== "SELECT") {
@@ -304,7 +285,7 @@ $("advancedForm").onsubmit = (e) => {
         .filter(Boolean);
     } else if (f.type === "checkbox") {
       payload[fieldId] = f.checked;
-    } else if (f.type === "number" || fieldId === "candidates") {
+    } else if (f.type === "number") {
       payload[fieldId] = Number(f.value);
     } else {
       payload[fieldId] = f.value;
@@ -326,7 +307,6 @@ $("confirmReset").onclick = () => {
   $("resetPreviewBox").hidden = true;
   post("resetDefaults", undefined, { token });
 };
-$("forget").onclick = () => post("forget");
 $("openSettings").onclick = () => post("openSettings");
 $("inspectStyle").onclick = () => post("inspectStyle");
 $("copilotLink").onchange = () => {
