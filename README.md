@@ -91,13 +91,13 @@ Fixed JavaScript inputs via a cloud proxy, 120 ms debounce, streaming, no extens
 | deepseek-flash · FIM | 单行 / Single line | 96 | 3 | 499 / 643 |
 | deepseek-flash · FIM | 函数中间 / Infill | 96 | 3 | 591 / 5840 |
 
-**建议搭配**：日常自动补全把快速模型设为 `deepseek-flash`（或本机 Ollama 轻量代码模型），将 `deepseek-v4-pro` 这类大模型留给手动触发、注释生成和下一处编辑。表中函数中间与大模型的偶发高延迟主要来自上游推理波动，而非插件本身开销。
+**建议搭配**：日常自动补全建议将快速模型设为 `deepseek-flash`（或本机 Ollama 轻量代码模型），将更强的对话或推理模型留给手动触发、注释生成和下一处编辑。表中函数中间场景的偶发高 P95 主要来自上游推理波动，而非插件本身开销。
 
-**Recommended setup**: Use `deepseek-flash` (or a small local Ollama coding model) as the fast model for automatic completions, and keep larger models like `deepseek-v4-pro` for manual triggers, comment-to-code, and next-edit suggestions. High P95 spikes above come from upstream inference variance rather than extension overhead.
+**Recommended setup**: Use `deepseek-flash` (or a small local Ollama coding model) as the fast model for automatic completions, and keep a stronger model for manual triggers, comment-to-code, and next-edit suggestions. The occasional infill P95 spike above comes from upstream inference variance rather than extension overhead.
 
-两模型首次单行请求（另计）按 Pro、Flash 顺序分别耗时 9999、473 ms。两次模拟继续输入均在发出请求 60 ms 后取消，未返回候选。未测试缓存命中、Codestral 或本地 Qwen。没有真实用户采纳记录或账单，每千次成本和采纳率未知。
+`deepseek-flash` 首次单行预热请求（另计）耗时 473 ms；模拟继续输入在发出请求 60 ms 后立即取消，未返回候选。未测试缓存命中、Codestral 或本地 Qwen。没有真实用户采纳记录或账单，每千次成本和采纳率未知。
 
-First single-line requests, excluded above, took 9999 ms for Pro and 473 ms for Flash in that order. Both cancellation trials stopped after 60 ms without a suggestion. Cache hits, Codestral and local Qwen were untested. User acceptance and cost are unknown. To repeat the 19 potentially billable requests, set `DEEPSEEK_API_KEY` locally and run `node test/bench-deepseek.cjs` from the source checkout.
+The initial `deepseek-flash` single-line warm-up request (excluded above) took 473 ms, and the cancellation trial stopped after 60 ms without returning a suggestion. Cache hits, Codestral, and local Qwen were untested; user acceptance and cost are unknown.
 
 ---
 

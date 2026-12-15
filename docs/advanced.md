@@ -126,12 +126,12 @@ Built-in adaptation starts from stable presets, waits for enough local samples, 
 
 - **就绪耗时**：从停止输入到首批可用建议交给编辑器，包含防抖时间，不含屏幕绘制。
 - **采纳率**：以交给编辑器的建议批次为分母；当日或会话有效批次不足 3 次时显示「暂无数据」，延迟在无成功样本时显示「暂无数据」。
-- **按需请求**：仅统计行内补全触发的按需请求，不含预取、测速与下一处编辑，不作为计费账单。
+- **按需请求**：仅统计行内补全触发的按需请求，不含测速与下一处编辑，不作为计费账单。
 - **本机七天统计**：`tabloom.usageHistory` 默认关闭。开启后按本机自然日、连接摘要、模型摘要和场景保存计数、字符数及 10 ms 耗时分桶；不保存源码、路径、地址、提示词或密钥。关闭或删除连接时立即清除对应历史。
 
 ### Metrics & 7-Day Local History (English)
 
 - **Time to ready**: Measured from edit pause to first usable editor handoff (includes debounce, excludes painting).
 - **Acceptance rate**: Accepted suggestions divided by delivered batches; displays **No data yet** when fewer than 3 batches exist (and **No data yet** for latency when no successful samples exist).
-- **On-demand calls**: Excludes prefetch, benchmarks, and next edits; not a billing meter.
+- **On-demand calls**: Excludes benchmarks and next edits; not a billing meter.
 - **Local 7-day history**: `tabloom.usageHistory` is off by default. When enabled, stores only anonymous daily aggregates (hashed connection/model IDs, counts, characters, 10 ms latency buckets)—never source code, paths, URLs, prompts, or keys. Disabling or deleting a connection immediately erases stored history.
