@@ -1,3 +1,17 @@
+# Tabloom 1.6.1
+
+- FIM 项目符号支持按工作区文件夹单独授权。可通过面板或命令面板管理。新增可延后或永久关闭的使用提示，默认仍不开启。
+- 修复除法、正则、嵌套模板字符串和 JSX 标签导致符号缺失的问题。修复 Windows 盘符大小写与工作区软链接路径判断，继续拦截越界链接。
+- 通过语言服务辅助解析部分 TS/JS 路径别名和再导出。仅提取工作区内已校验的声明。
+- Python 块补全未检测到结束时遵守原行数限制。自动下一处编辑预览在行首空白处保留 Tab 缩进。
+
+## English
+
+- Manage FIM symbol access per workspace folder. A new opt-in prompt can be snoozed or dismissed permanently. The default remains off.
+- Fixed missing symbols around division, regular expressions, nested templates and JSX tags. Windows drive-letter case and linked roots now work with workspace boundary checks.
+- Use language-service definitions for selected TS/JS aliases and re-exports. Only verified local declarations are included.
+- Keep incomplete Python blocks within the line budget and preserve Tab indentation during automatic next-edit previews.
+
 # Tabloom 1.6.0
 
 - 新增「FIM 项目符号」，为 Java 和使用相对导入的 TypeScript、JavaScript 补全提供可见字段与方法签名。支持未打开的源文件，优先使用编辑器中的未保存内容。

@@ -1,29 +1,98 @@
+// @ts-check
 "use strict";
 const ident = /^[A-Za-z_$][\w$]*$/;
+const { regexEnd, startsRegex, templateEnd } = require("./literals");
 const lex =
-  /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""[\s\S]*?(?:"""|$)|"(?:\\[\s\S]|[^"\\])*("|$)|'(?:\\[\s\S]|[^'\\])*('|$)|[A-Za-z_$][\w$]*|\.\.\.|\S/g;
+  /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""[\s\S]*?(?:"""|$)|"(?:\\[\s\S]|[^"\\])*("|$)|'(?:\\[\s\S]|[^'\\])*('|$)|[A-Za-z_$][\w$]*|\.\.\.|=>|\+\+|--|\S/g;
 
-// Keep only import literals. Refuse ambiguous JS regex/template syntax.
+// Retain import specifiers and source offsets, never literal bodies.
 function scan(source, java) {
   if (source.length > 196608 || /[\0\uFFFD]|\\u+[0-9a-f]{4}/i.test(source))
     return;
+  const offsets = new Map();
   const tokens = [],
     spans = [];
   let headerEnd = 0,
     header = true,
     inImport = false;
-  for (const m of source.matchAll(lex)) {
+  const lexer = new RegExp(lex);
+  let m,
+    tag = "",
+    jsxText = false;
+  const elements = [];
+  const lastClosingTag = java ? -1 : source.lastIndexOf("</");
+  let braces = 0;
+  while (lexer.lastIndex < source.length) {
+    if (jsxText) {
+      // Quotes, slashes and backticks in JSX text are not JS delimiters.
+      const start = lexer.lastIndex;
+      while (
+        lexer.lastIndex < source.length &&
+        !"<{".includes(source[lexer.lastIndex])
+      )
+        lexer.lastIndex++;
+      if (lexer.lastIndex > start) spans.push([start, lexer.lastIndex]);
+      jsxText = false;
+    }
+    m = lexer.exec(source);
+    if (!m) break;
     const s = m[0];
+    if (!java) {
+      if (header && !inImport && s === ";" && !tokens.length) continue;
+      if (
+        header &&
+        !inImport &&
+        /^["']use (?:client|server|strict)["']$/.test(s)
+      )
+        continue;
+      if (s === "<" && source[lexer.lastIndex] === "/" && elements.length)
+        tag = "close";
+      else if (
+        s === "<" &&
+        /[A-Za-z>]/.test(source.charAt(lexer.lastIndex)) &&
+        (elements.length ||
+          ["return", "=>", "=", ":", "(", "[", ",", "?", "&", "|"].includes(
+            tokens.at(-1),
+          ))
+      )
+        tag = "open";
+      if (s === "{") braces++;
+      if (s === "}") {
+        braces--;
+        if (elements.at(-1) === braces) jsxText = true;
+      }
+      if (s === ">" && tag) {
+        if (tag === "close") elements.pop();
+        else if (tokens.at(-1) !== "/" && lastClosingTag >= lexer.lastIndex)
+          elements.push(braces);
+        jsxText = elements.at(-1) === braces;
+        tag = "";
+      }
+    }
     if (s.length > 1 && /^(?:\/|["'])/.test(s))
       spans.push([m.index, m.index + s.length]);
     if (/^\/[*/]/.test(s)) continue;
-    if (!java && (s === "/" || s.charCodeAt(0) === 96)) return;
+    if (
+      !java &&
+      (s === "`" ||
+        (s === "/" && startsRegex(tokens.at(-1), source[lexer.lastIndex])))
+    ) {
+      const stop =
+        s === "`" ? templateEnd(source, m.index) : regexEnd(source, m.index);
+      if (stop < 0) return;
+      spans.push([m.index, stop]);
+      tokens.push("#");
+      lexer.lastIndex = stop;
+      continue;
+    }
+    if (header && ident.test(s)) offsets.set(tokens.length, m.index);
     if (header) {
-      if (s === "import" || s === "package") inImport = true;
+      if (s === ";") inImport = false;
+      else if (s === "import" || s === "package") inImport = true;
       else if (!inImport) {
         header = false;
         headerEnd = m.index;
-      } else if (s === ";" || (!java && /^["']/.test(s))) inImport = false;
+      } else if (!java && /^["']/.test(s)) inImport = false;
     }
     if (/^["']/.test(s)) {
       if (
@@ -33,14 +102,19 @@ function scan(source, java) {
       )
         return;
       tokens.push(
-        tokens.at(-1) === "from" && /^['"]\.\.?\/[\w./-]+['"]$/.test(s)
+        tokens.at(-1) === "from" && /^['"](?:\.\.?|@|~)\/[\w./-]+['"]$/.test(s)
           ? s
           : "#",
       );
     } else tokens.push(s);
     if (tokens.length > 40000) return;
   }
-  return { tokens, spans, headerEnd: header ? source.length : headerEnd };
+  return {
+    tokens,
+    spans,
+    offsets,
+    headerEnd: header ? source.length : headerEnd,
+  };
 }
 function end(a, i) {
   const close = { "(": ")", "[": "]", "{": "}", "<": ">" }[a[i]];
@@ -51,7 +125,7 @@ function end(a, i) {
   }
   throw Error("Incomplete declaration");
 }
-function imports(tokens, java, packageOnly = false) {
+function imports(tokens, java, packageOnly = false, offsets) {
   const refs = [],
     stars = [];
   let pkg = "",
@@ -82,13 +156,19 @@ function imports(tokens, java, packageOnly = false) {
       }
       i = j + 1;
     } else {
-      if (tokens[j] === "from" && /^['"]\./.test(tokens[j + 1])) {
+      if (tokens[j] === "from" && /^['"](?:\.|[@~]\/)/.test(tokens[j + 1])) {
         const path = tokens[j + 1].slice(1, -1);
         if (tokens[i] === "type") i++;
         if (ident.test(tokens[i]))
-          refs.push({ path, name: tokens[i], exported: "default" });
+          refs.push({
+            path,
+            name: tokens[i],
+            exported: "default",
+            offset: offsets?.get(i),
+          });
         for (let k = i; k < j; k++) {
           if (tokens[k] !== "{") continue;
+          let binding = k + 1;
           for (const item of tokens
             .slice(k + 1, j - 1)
             .join(" ")
@@ -96,7 +176,17 @@ function imports(tokens, java, packageOnly = false) {
             const m = item
               .trim()
               .match(/^(?:type )?([\w$]+)(?: as ([\w$]+))?$/);
-            if (m) refs.push({ path, exported: m[1], name: m[2] || m[1] });
+            if (m)
+              refs.push({
+                path,
+                exported: m[1],
+                name: m[2] || m[1],
+                offset: offsets?.get(
+                  binding + Number(tokens[binding] === "type"),
+                ),
+              });
+            while (binding < j && tokens[binding] !== ",") binding++;
+            binding++;
           }
         }
       }
@@ -215,6 +305,29 @@ function declarations(source, ref, local) {
       start = i + 1;
       continue;
     }
+    if (
+      !java &&
+      a[i] === "export" &&
+      a[i + 1] === "const" &&
+      a[i + 2] === ref.exported &&
+      a[i + 3] === "="
+    ) {
+      const arg = i + 4 + Number(a[i + 4] === "async");
+      if (a[arg] === "(") {
+        const stop = end(a, arg);
+        if (a[stop + 1] === "=>") {
+          const fn = signature(a.slice(arg, stop + 1), false, true, ref.name);
+          if (fn) return { name: ref.name, fn, members: [] };
+        }
+      } else if (ident.test(a[arg]) && a[arg + 1] === "=>")
+        return {
+          name: ref.name,
+          fn: ref.name + "(" + a[arg] + ")",
+          members: [],
+        };
+      return;
+    }
+    if (!java && a[i] === "export") start = i;
     if (!["class", "interface", "function"].includes(a[i])) continue;
     const header = a.slice(start, i),
       name = a[i + 1];

@@ -37,8 +37,21 @@ async function activate(context) {
     v,
     ws,
   );
-  const symbols = require("./symbols").index(v, conn, options, excluded);
-  subscriptions.push(symbols);
+  const access = require("./symbolAccess").symbolAccess(
+    v,
+    context,
+    conn,
+    options,
+    excluded,
+    reset,
+  );
+  const symbols = require("./symbols").index(
+    v,
+    conn,
+    access.effective,
+    excluded,
+  );
+  subscriptions.push(access, symbols);
   history.configure(config().get("usageHistory"));
   const memory = require("./cache").completionCache(
     v,
@@ -72,6 +85,7 @@ async function activate(context) {
     names,
   );
   function reset() {
+    access.invalidate();
     completion.clear();
     symbols.reset();
     ui.failure = "";
@@ -107,7 +121,9 @@ async function activate(context) {
     panel?.update();
   }
   require("./motion").desktopMotion(v, context, systemMotion);
+  register("projectSymbols", access.manage);
   panel = require("./panel").dashboard({
+    projectSymbols: access.manage,
     systemMotion,
     conflicts,
     requests,
@@ -216,7 +232,8 @@ async function activate(context) {
     conn,
     symbols,
     memory,
-    options,
+    options: access.effective,
+    completed: access.completed,
     config,
     excluded,
     run,

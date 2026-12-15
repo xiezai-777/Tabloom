@@ -40,16 +40,17 @@ Tabloom 是一款 VS Code 行内代码补全扩展。使用自己的 API 或本�
 - **流式补全**　建议随响应更新。生成中按 `Tab` 接受已显示的内容并停止请求，继续输入会取消旧请求。
 - **低延迟补全**　可指定快速模型处理日常单行补全，手动触发和注释生成代码使用主模型。面板分别统计 FIM 和 Chat 的首字及总耗时。
 - **FIM 项目符号**　`tabloom.symbolContext` 默认关闭，独立于跨文件片段。读取同一工作区文件夹中相关的本地源文件（包括未打开的文件），将公开或可见的声明签名发送给当前 FIM 模型。仅限受信任的本地 Java、TS、JS 项目。首次预热未完成时沿用原补全，启用后普通 FIM 暂停预取。
-- **FIM project symbols**　`tabloom.symbolContext` is off by default and independent of cross-file excerpts. Read related local source files in the same workspace folder, including unopened files, and send visible declarations to the current FIM model. Trusted local Java, TS and JS only. Cold requests omit hints. FIM prefetch is paused while enabled.
+- **项目授权**　在设置面板点「管理项目授权」，或运行「Tabloom: 管理 FIM 项目符号授权」。可为每个工作区文件夹单独开启、关闭或跟随全局设置。选择仅保存在 VS Code 当前工作区的本地状态里，不会写入项目文件。自动提示只检查当前文件，在成功使用普通 FIM 三次且有相关导入时出现。稍后提醒或关闭通知会暂停 7 天。「不再提示」对所有项目生效，仍可手动开启。
+- **导入解析**　支持 JSX、TSX、相对导入和本地 index。授权后可使用已安装的语言服务定位 `@/`、`~/` 别名和部分再导出。找不到唯一的工作区内声明时跳过。语言服务的悬停文本不会发送给模型。
 - **代码上下文**　可启用跨文件上下文、项目风格识别和按语言学习补全长度。注释内默认只续写文本，换行生成代码可独立开关。
-- **下一处编辑**　按快捷键预测，Tab 跳转，再按 Tab 应用，Esc 取消。悬停查看完整建议。最多修改连续 12 行，原文变化即取消。预览时暂停行内补全。开启 `tabloom.autoNext` 后，每次应用会再请求一次预测，可能计费，每处都需单独确认。需要支持指令的模型和端点。
+- **下一处编辑**　按快捷键预测，Tab 跳转，再按 Tab 应用，Esc 取消。悬停查看完整建议。最多修改连续 12 行，原文变化即取消。预览时暂停行内补全。自动预览期间，在行首空白处按 Tab 仍可缩进，点击状态栏可跳转。开启 `tabloom.autoNext` 后，每次应用会再请求一次预测，可能计费，每处都需单独确认。需要支持指令的模型和端点。
 - **排查自动触发**　打开「输出」并选择「Tabloom · 补全触发」，查看跳过请求的原因。
 
 DeepSeek 官方 FIM 可从 `deepseek-flash` 开始，本地可在 Ollama 选择已安装的代码模型。原生 FIM 每次只请求一个候选。注释生成与下一处编辑使用独立的 `tabloom.commentTokens` 预算，默认 512。
 
 面板按连接在本地统计本次会话。就绪耗时从输入到交给编辑器，含等待时间，未计屏幕绘制。采纳率以交给编辑器的建议批次为分母。按需请求不含预取、测速和下一处编辑，不能用于结算。
 
-注释生成默认严格限制为 16 行，长函数可能截断。可以提高 `tabloom.commentLines` 或开启 `tabloom.finishBlock`，允许额外读取最多 4 行来保留模型给出的闭合行或 Python 缩进块。不会补造括号，也不会突破 Token 和超时限制。
+注释生成默认严格限制为 16 行，长函数可能截断。可以提高 `tabloom.commentLines` 或开启 `tabloom.finishBlock`，允许额外读取最多 4 行来保留模型给出的闭合行。Python 只在检测到退格到外层缩进或函数体顶层的结束语句时扩展。不会补造括号，也不会突破 Token 和超时限制。
 
 会话 P50/P95 只取最近 100 个有效样本，采纳计数覆盖整个会话。可在补全偏好中开启 `tabloom.usageHistory`（默认关闭）。按本机日期、连接、实际模型和场景保留最近七天的计数、字符数与 10 ms 耗时分布。连接与模型标识仅存摘要，不保存源码、路径、地址、提示词或密钥。跨天合并分布并按总次数计算采纳率。删除连接时删除对应历史，关闭并保存或点击「立即清空历史」可清除全部历史。
 
@@ -80,15 +81,18 @@ If FIM returns HTTP 400 or 404, check that both the model and the endpoint suppo
 - **Visual feedback** is enabled by default with `tabloom.visualEffects`. A loading icon appears after 150 ms. Accepted text is briefly highlighted. Automatic next-edit previews expire after 15 seconds. Set `workbench.reduceMotion` to `on` to disable animations or `auto` to follow the system preference when available.
 - **Streaming** updates the suggestion as tokens arrive. Press `Tab` during generation to accept the current text and stop the request. Typing cancels the previous request.
 - **Low-latency mode** can route automatic single-line suggestions to a faster model. Manual requests and comment-to-code use the main model. Compare time to first token and total latency for FIM and Chat in the dashboard.
+- **FIM project symbols**　`tabloom.symbolContext` is off by default and independent of cross-file excerpts. Read related local source files in the same workspace folder, including unopened files, and send visible declarations to the current FIM model. Trusted local Java, TS and JS only. Cold requests omit hints. FIM prefetch is paused while enabled.
+- **Project access** · Choose **Manage project access** in the dashboard or run **Tabloom: Manage FIM Project Symbols**. Each workspace folder can enable, disable or inherit the global setting. Decisions stay in local VS Code workspace state. After three successful ordinary FIM requests, Tabloom may suggest enabling symbols if the active document uses relevant imports. Only the current document is checked before consent. Closing the prompt or choosing **Remind me later** snoozes it for seven days. **Don't ask again** applies globally and leaves manual controls available.
+- **Import resolution** · Supports JSX, TSX, relative imports and local index files. After opt-in, installed language services can locate `@/` and `~/` aliases and some re-exports. Ambiguous and out-of-scope definitions are skipped. Hover text is never sent to the model.
 - **Context** can include related files and project style. Tabloom can learn preferred suggestion lengths per language. Comment text and code generation on the next line have separate switches.
-- **Next edit** previews up to 12 contiguous lines. Hover for the full suggestion. Tab jumps, Tab again applies, and Esc dismisses. Changes invalidate the preview. Previews pause inline completions. With `tabloom.autoNext` enabled, applying an edit requests another prediction. Charges may apply. Confirm each edit separately. Requires an instruction-capable endpoint.
+- **Next edit** previews up to 12 contiguous lines. Hover for the full suggestion. Tab jumps, Tab again applies, and Esc dismisses. Changes invalidate the preview. Previews pause inline completions. During automatic previews, Tab still indents in leading whitespace. Click the status bar to jump. With `tabloom.autoNext` enabled, applying an edit requests another prediction. Charges may apply. Confirm each edit separately. Requires an instruction-capable endpoint.
 - **Troubleshooting** shows why automatic requests were skipped in the **Tabloom · Completion triggers** output channel.
 
 Try `deepseek-flash` for official DeepSeek FIM or an installed coding model for local Ollama. Native FIM requests one candidate. Comment-to-code and next edits use `tabloom.commentTokens` (default 512).
 
 Session counters stay local to each connection. Time to ready includes debounce and ends at handoff to the editor, before rendering. Acceptance uses suggestion batches returned to the editor. On-demand counts exclude prefetch, benchmarks and next edits. They do not measure billing.
 
-Comment-to-code has a strict 16-line default. Raise `tabloom.commentLines` or enable `tabloom.finishBlock` to read up to four extra lines for closing braces or a Python body. Token limits and timeouts still apply. Tabloom never invents closing delimiters.
+Comment-to-code has a strict 16-line default. Raise `tabloom.commentLines` or enable `tabloom.finishBlock` to read up to four extra lines for closing braces or a Python block with a dedent or a top-level terminating statement. Token limits and timeouts still apply. Tabloom never invents closing delimiters.
 
 Session percentiles use the latest 100 valid samples. Acceptance counts cover the full session. Optional `tabloom.usageHistory` keeps seven local calendar days of counts, characters and 10 ms latency buckets by hashed connection, hashed model and task. Percentiles pool all buckets and acceptance uses total counts. No source, paths, addresses, prompts or keys are stored in history. Removing a connection clears its history. Disable and save or click **Clear history now** to erase all history.
 

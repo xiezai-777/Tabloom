@@ -9,6 +9,7 @@ test("manifest has English and Chinese messages for every command and setting", 
   for (const pack of [
     require("../package.nls.json"),
     require("../package.nls.zh-cn.json"),
+    require("../package.nls.zh-tw.json"),
   ]) {
     for (const id of JSON.stringify(manifest).matchAll(/"%([^%"]+)%"/g))
       assert.ok(pack[id[1]], id[1]);

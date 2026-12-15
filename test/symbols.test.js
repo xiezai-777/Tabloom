@@ -652,3 +652,187 @@ test("active stream refresh does not deliver a stale partial after rename", asyn
   assert.deepEqual(await next, ["fresh()"]);
   assert.equal(calls, 2);
 });
+
+test("division, regular expressions, nested templates and JSX in both documents", async (t) => {
+  const code =
+    "const n = total / count; const r = /[}/]SENTINEL\\/x/g; " +
+    "const label = `hello ${flag ? `inner ${ {x:/[}]/}.x }` : 'x'}`; " +
+    "const view = <div><Input value={n / 2} /></div>;";
+  const pre = "import {render as draw} from './view'; " + code + "draw(";
+  const c = await project(t, "typescriptreact", pre, {
+    "src/view.tsx":
+      "export function render(value: number, title = `SENTINEL`): JSX.Element {" +
+      code +
+      "return <span>{label}</span>;}",
+  });
+  const s = await c.warm();
+  assert.equal(
+    render(s.symbols),
+    "// function draw(value: number, title): JSX.Element;\n",
+  );
+  assert.doesNotMatch(JSON.stringify(s.symbols), /SENTINEL|hello|Input/);
+  assert.equal(scan("const x=`unterminated", false), undefined);
+  assert.equal(scan("const x=/unterminated", false), undefined);
+});
+test("Windows drive case and cross-drive containment", () => {
+  const { allowed, samePath } = require("../src/symbolPaths");
+  const win = require("node:path").win32;
+  assert.equal(samePath("c:/Users/DEV/app", "C:/Users/dev/app", win), true);
+  assert.equal(
+    allowed("c:/Users/dev/app", "C:/Users/dev/app/src/a.ts", win),
+    true,
+  );
+  assert.equal(
+    allowed("c:/Users/dev/app", "D:/Users/dev/app/src/a.ts", win),
+    false,
+  );
+  assert.equal(
+    allowed("c:/Users/dev/app", "C:/Users/dev/app2/src/a.ts", win),
+    false,
+  );
+});
+test("linked root and internal links work without following links outside or into ignored directories", async (t) => {
+  const fs = require("node:fs/promises"),
+    p = require("node:path");
+  const src = "export default class A { static ok(){} }";
+  const c = await project(
+    t,
+    "typescript",
+    "import A from './a'; import B from './b'; import C from './c'; A.go(); B.go(); C.",
+    { "src/real.ts": src, "../escape.ts": src, "node_modules/b.ts": src },
+  );
+  const linked = p.join(c.root, "../linked");
+  await fs.symlink(c.root, linked, "junction");
+  for (const [name, dest] of [
+    ["a", "src/real.ts"],
+    ["b", "node_modules/b.ts"],
+    ["c", "../escape.ts"],
+  ]) {
+    await fs.symlink(p.join(c.root, dest), p.join(c.root, "src", name + ".ts"));
+  }
+  c.doc.uri = c.uri(p.join(linked, "src/app.ts"));
+  c.ws.getWorkspaceFolder = () => ({ uri: c.uri(linked) });
+  const open = t.mock.method(fs, "open");
+  assert.deepEqual(
+    (await c.warm()).symbols.map((s) => s.name),
+    ["A"],
+  );
+  assert.deepEqual(
+    open.mock.calls.map((x) => x.arguments[0]),
+    [p.join(c.root, "src/real.ts")],
+  );
+});
+test("local alias and barrel use only verified definition locations, never provider text", async (t) => {
+  const path = require("node:path");
+  const pre =
+    "import {foo as load} from '@/lib'; import {bar} from './index'; import {bad} from '~/outside'; load(); bad(); bar(";
+  const c = await project(t, "typescript", pre, {
+    "src/index.ts": "export * from './ops';",
+    "src/ops.ts": "export function foo(x: number) {} export function bar() {}",
+    "../bad.ts": "export function bad() {}",
+  });
+  let count = 0;
+  c.v.commands = {
+    executeCommand: async (name, uri, pos) => {
+      count++;
+      assert.equal(name, "vscode.executeDefinitionProvider");
+      assert.equal(uri, c.doc.uri);
+      assert.match(pre.slice(pos), /^(foo|bar|bad)/);
+      return [
+        {
+          targetUri: c.uri(
+            path.join(
+              c.root,
+              pre.startsWith("bad", pos) ? "../bad.ts" : "src/ops.ts",
+            ),
+          ),
+          text: "SENTINEL",
+        },
+      ];
+    },
+  };
+  const s = await c.warm();
+  assert.equal(count, 3);
+  assert.equal(
+    render(s.symbols),
+    "// function bar();\n// function load(x: number);\n",
+  );
+  c.snap();
+  assert.equal(count, 3);
+});
+
+test("React client directives, text quotes and arrow components keep real parameter names", () => {
+  const t = scan(
+    "'use client'; import Widget from './widget'; const el=<Widget />;",
+    false,
+  );
+  assert.equal(imports(t.tokens, false).refs[0].name, "Widget");
+  const js =
+    "import React from 'react'\nexport const Widget = (props: Props, count=2) => <div>don't leak SENTINEL <i>{props.title}</i></div>;";
+  assert.equal(
+    render([
+      declarations(
+        js,
+        { name: "Card", path: "./widget", exported: "Widget" },
+        false,
+      ),
+    ]),
+    "// function Card(props: Props, count);\n",
+  );
+});
+test("revocation while a definition request is pending drops the response before reading", async (t) => {
+  const fs = require("node:fs/promises"),
+    path = require("node:path");
+  const c = await project(t, "typescript", "import {foo} from '@/foo'; foo(", {
+    "src/foo.ts": "export function foo(){}",
+  });
+  const started = Promise.withResolvers(),
+    pending = Promise.withResolvers();
+  c.v.commands = {
+    executeCommand() {
+      started.resolve();
+      return pending.promise;
+    },
+  };
+  const open = t.mock.method(fs, "open");
+  c.idx.reset();
+  await started.promise;
+  c.opt.symbolContext = false;
+  c.idx.reset();
+  pending.resolve([{ uri: c.uri(path.join(c.root, "src/foo.ts")) }]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(c.snap(), undefined);
+  assert.equal(open.mock.callCount(), 0);
+});
+test("only the granted root installs a watcher and switching back rewarms", async (t) => {
+  const fs = require("node:fs/promises"),
+    path = require("node:path");
+  const c = await project(t, "typescript", "import {foo} from './foo'; foo(", {
+    "src/foo.ts": "export function foo(){}",
+  });
+  const create = t.mock.method(c.ws, "createFileSystemWatcher");
+  const open = t.mock.method(fs, "open");
+  c.opt.symbolContext = false;
+  c.idx.reset();
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(create.mock.callCount(), 0);
+  assert.equal(open.mock.callCount(), 0);
+  c.opt.symbolContext = true;
+  c.listeners.switch();
+  for (let i = 0; i < 100 && !c.snap(); i++)
+    await new Promise((r) => setTimeout(r, 15));
+  const first = c.snap();
+  assert.ok(first);
+  c.opt.symbolContext = false;
+  c.v.window.activeTextEditor.document = {
+    ...c.doc,
+    uri: c.uri(path.resolve(c.root, "..", "other", "app.ts")),
+  };
+  c.listeners.switch();
+  assert.equal(first.current(), false);
+  assert.equal(create.mock.callCount(), 1);
+  c.v.window.activeTextEditor.document = c.doc;
+  c.opt.symbolContext = true;
+  c.listeners.switch();
+  assert.equal(create.mock.callCount(), 2);
+});

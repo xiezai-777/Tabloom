@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 const { Script } = require("node:vm");
@@ -144,7 +145,7 @@ function parses(source) {
 // unmatched delimiters at its boundaries rather than requiring a full program.
 function safeEdit(before, after, language) {
   const shape = (text) => {
-    const edge = { closes: "", joins: 0 };
+    const edge = { opens: "", closes: "", joins: 0 };
     const { mismatch } = scan(text, language, edge);
     return { ...edge, mismatch };
   };
@@ -256,9 +257,23 @@ function blockLines(lines, limit, language) {
     if (!header) return limit;
     const indent = header.search(/\S/);
     const end = bounded.findIndex(
-      (l, i) => i >= limit && l.trim() && l.search(/\S/) <= indent,
+      (l, i) =>
+        i > bounded.indexOf(header) && l.trim() && l.search(/\S/) <= indent,
     );
-    return end < 0 ? bounded.length : end;
+    if (end >= 0) return Math.max(limit, end);
+    const body = bounded.slice(bounded.indexOf(header) + 1);
+    const code = body.filter((l) => l.trim() && !/^\s*#/.test(l));
+    const last = code.at(-1);
+    if (
+      !last ||
+      last.search(/\S/) <= indent ||
+      last.search(/\S/) !== code[0].search(/\S/) ||
+      !/^\s*(?:return|raise|pass)\b/.test(last) ||
+      /(?:\\|[+*/=,-])\s*$/.test(last) ||
+      scan(code.join("\n"), language).open
+    )
+      return limit;
+    return Math.max(limit, bounded.lastIndexOf(last) + 1);
   }
   if (
     !/^(javascript|typescript|js|ts|javascriptreact|typescriptreact|java|c|cpp|csharp|go|rust|php|kotlin|swift)$/.test(

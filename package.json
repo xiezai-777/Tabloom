@@ -4,7 +4,7 @@
   "description": "%summary%",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -33,6 +33,7 @@
     "url": "https://github.com/xiezai-777/Tabloom.git"
   },
   "scripts": {
+    "typecheck": "tsc -p jsconfig.json",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies --allow-missing-repository"
   },
@@ -41,6 +42,10 @@
       {
         "command": "tabloom.setup",
         "title": "%tabloom.setup%"
+      },
+      {
+        "command": "tabloom.projectSymbols",
+        "title": "%tabloom.projectSymbols%"
       },
       {
         "command": "tabloom.menu",
@@ -360,7 +365,7 @@
       {
         "command": "tabloom.review",
         "key": "tab",
-        "when": "tabloom.hasEdit && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
+        "when": "tabloom.hasEdit && !tabloom.indenting && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
       }
     ]
   },
@@ -374,5 +379,10 @@
     "OpenAI",
     "代码补全",
     "Ollama"
-  ]
+  ],
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.96.0",
+    "typescript": "5.9.3"
+  }
 }

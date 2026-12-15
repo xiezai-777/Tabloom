@@ -96,3 +96,24 @@ test("bounded block extension respects structure, suffix and next declarations",
   );
   assert.equal(clean(block, ctx, 1, false, true), "function f() {");
 });
+
+test("Python only extends through a dedent or a complete top-level terminator", () => {
+  const { blockLines } = require("../src/quality");
+  const base = ["def f():", "    x=1"];
+  for (const tail of [
+    ["    x+=1", "    print(x)"],
+    ["    if x:", "        return x"],
+    ["    return ("],
+    ["    return x +"],
+    Array(8).fill("    x+=1"),
+  ]) {
+    assert.equal(blockLines([...base, ...tail], 2, "python"), 2);
+  }
+  for (const end of ["return x", "pass", "raise ValueError()"]) {
+    assert.equal(blockLines([...base, "    " + end], 2, "python"), 3);
+  }
+  assert.equal(
+    blockLines([...base, "    print(x)", "def next():"], 2, "python"),
+    3,
+  );
+});

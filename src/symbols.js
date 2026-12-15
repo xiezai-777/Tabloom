@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -28,20 +29,7 @@ function candidates(file, info, ref) {
   const exts = [".ts", ".tsx", ".js", ".jsx"];
   return [p, path.join(p, "index")].flatMap((x) => exts.map((e) => x + e));
 }
-function allowed(root, file) {
-  const rel = path.relative(root, file);
-  return (
-    rel &&
-    !path.isAbsolute(rel) &&
-    !rel
-      .split(path.sep)
-      .some((x) =>
-        /^(?:\.|node_modules$|vendor$|target$|build$|out$|dist$|coverage$|generated|bin$|deps$|(?:secrets?|credentials|id_rsa|id_ed25519|private[-_]?key)(?:[._-]|$))|(?:\.min|\.generated)\./i.test(
-          x,
-        ),
-      )
-  );
-}
+const { allowed, samePath, definition } = require("./symbolPaths");
 function index(v, conn, options, excluded) {
   const { workspace: ws, window: w } = v;
   let generation = 0,
@@ -57,7 +45,7 @@ function index(v, conn, options, excluded) {
     !conn.paused &&
     conn.profile &&
     isFim(conn.profile) &&
-    options().symbolContext;
+    options(active()).symbolContext;
   const valid = (d) =>
     d &&
     !d.isClosed &&
@@ -103,7 +91,7 @@ function index(v, conn, options, excluded) {
     const java = doc.languageId === "java";
     const source = doc.getText();
     const data = scan(source, java);
-    const info = data && imports(data.tokens, java);
+    const info = data && imports(data.tokens, java, false, data.offsets);
     if (!info || info.refs.length > MAX_REFS) {
       state = undefined;
       return;
@@ -121,13 +109,35 @@ function index(v, conn, options, excluded) {
       return;
     }
     state = undefined;
-    if (
-      (await fs.realpath(root)) !== root ||
-      !live() ||
-      (await fs.realpath(file)) !== file ||
-      !live()
-    )
-      return;
+    const realRoot = await fs.realpath(root);
+    if (!live()) return;
+    // Translate a canonical path back into the workspace's logical namespace.
+    // This catches links into ignored directories or a nested workspace folder.
+    function resolved(real, languageId) {
+      if (!allowed(realRoot, real)) return;
+      const mapped = path.join(root, path.relative(realRoot, real));
+      if (
+        ws.getWorkspaceFolder(v.Uri.file(mapped))?.uri.toString() !==
+        folder.uri.toString()
+      )
+        return;
+      if (
+        excluded(
+          { languageId, uri: v.Uri.file(real), fileName: real },
+          options(),
+        )
+      )
+        return;
+      return mapped;
+    }
+    function localDefinition(dest) {
+      if (!dest) return;
+      if (allowed(root, dest)) return dest;
+      if (allowed(realRoot, dest))
+        return path.join(root, path.relative(realRoot, dest));
+    }
+    const realFile = await fs.realpath(file);
+    if (!live() || !resolved(realFile, doc.languageId)) return;
     const deps = new Set(),
       groups = new Map(),
       conflicts = new Set(),
@@ -138,20 +148,33 @@ function index(v, conn, options, excluded) {
       const uri = v.Uri.file(target);
       if (ws.getWorkspaceFolder(uri)?.uri.toString() !== folder.uri.toString())
         return;
-      const open = ws.textDocuments.find(
-        (d) => d.uri.toString() === uri.toString(),
-      );
       const languageId = languages[path.extname(target).slice(1)];
       if (
         !languageId ||
-        excluded({ languageId, uri, fileName: target }, options()) ||
-        (open && (!valid(open) || open.languageId !== languageId))
+        excluded({ languageId, uri, fileName: target }, options())
       )
         return;
-      if ((await fs.realpath(target)) !== target || !live()) return;
-      const st = await fs.lstat(target);
+      const realTarget = await fs.realpath(target);
+      if (
+        !live() ||
+        samePath(realFile, realTarget) ||
+        path.extname(realTarget) !== path.extname(target)
+      )
+        return;
+      const mapped = resolved(realTarget, languageId);
+      if (!mapped) return;
+      deps.add(mapped);
+      deps.add(realTarget);
+      const st = await fs.lstat(realTarget);
       if (!st.isFile() || st.size > MAX_SOURCE || !live()) return;
+      const open = ws.textDocuments.find(
+        (d) =>
+          d.uri.scheme === "file" &&
+          !d.uri.authority &&
+          [target, mapped, realTarget].some((f) => samePath(d.uri.fsPath, f)),
+      );
       if (open) {
+        if (!valid(open) || open.languageId !== languageId) return;
         if (open.lineCount > 16000) return;
         const length = open.offsetAt(open.lineAt(open.lineCount - 1).range.end);
         if (length > MAX_SOURCE || length > remaining) return;
@@ -160,7 +183,7 @@ function index(v, conn, options, excluded) {
       }
       if (st.size > remaining) return;
       remaining -= st.size;
-      const handle = await fs.open(target, "r");
+      const handle = await fs.open(realTarget, "r");
       try {
         const check = await handle.stat();
         if (
@@ -168,7 +191,9 @@ function index(v, conn, options, excluded) {
           check.dev !== st.dev ||
           check.ino !== st.ino ||
           check.size !== st.size ||
-          (await fs.realpath(target)) !== target ||
+          !samePath(await fs.realpath(target), realTarget) ||
+          !samePath(await fs.realpath(root), realRoot) ||
+          !samePath(await fs.realpath(file), realFile) ||
           !live()
         )
           return;
@@ -182,7 +207,9 @@ function index(v, conn, options, excluded) {
     const loading = { doc, profile, deps };
     state = loading;
     const origins = new Map();
+    let queries = 0;
     for (const ref of info.refs) {
+      if (!live()) return;
       if (!ref.implicit) {
         const origin = ref.path
           ? JSON.stringify([ref.path, ref.exported])
@@ -191,11 +218,20 @@ function index(v, conn, options, excluded) {
           conflicts.add(ref.name);
         origins.set(ref.name, origin);
       }
-      for (const target of candidates(file, info, ref)) {
+      const alias = ref.path && /^[@~]\//.test(ref.path);
+      const paths = alias ? [] : candidates(file, info, ref);
+      // Resolve aliases through the language service. Apply the same checks to
+      // the returned location as for static candidates, including on fallback.
+      if (alias && queries++ < 4) {
+        const dest = localDefinition(await definition(v, doc, ref.offset));
+        if (!live()) return;
+        if (dest) paths.push(dest);
+      }
+      for (const target of paths) {
         if (!live()) return;
         if (target === file || !allowed(root, target)) continue;
         deps.add(target);
-        if (deps.size > MAX_FILES) {
+        if (cache.size >= MAX_FILES && !cache.has(target)) {
           state = undefined;
           return;
         }
@@ -210,6 +246,20 @@ function index(v, conn, options, excluded) {
           item = undefined;
         }
         if (!item) {
+          if (
+            ref.path &&
+            !alias &&
+            queries < 4 &&
+            /\bexport\s*(?:\*|\{)/.test(src)
+          ) {
+            queries++;
+            const dest = localDefinition(await definition(v, doc, ref.offset));
+            if (!live()) return;
+            if (dest && !paths.includes(dest)) {
+              paths.splice(paths.indexOf(target) + 1, paths.length, dest);
+              continue;
+            }
+          }
           if (ref.path) break;
           continue;
         }
@@ -230,7 +280,12 @@ function index(v, conn, options, excluded) {
       }
     }
     for (const key of conflicts) groups.delete(key);
-    if (live())
+    if (
+      live() &&
+      samePath(await fs.realpath(root), realRoot) &&
+      samePath(await fs.realpath(file), realFile) &&
+      live()
+    )
       state = {
         ...loading,
         version,
@@ -267,6 +322,7 @@ function index(v, conn, options, excluded) {
       from = Math.max(from, b);
     }
     if (from < offset) code += before.slice(from - cut);
+    /** @type {string[]} */
     const words = code.match(/[A-Za-z_$][\w$]*/g) || [];
     const receiver = code.match(/(?:^|[^\w$])([\w$]+)\s*\.\s*[\w$]*$/)?.[1];
     const list = [];
@@ -352,12 +408,10 @@ function index(v, conn, options, excluded) {
     schedule();
     if (!enabled()) return;
     listeners.push(
-      w.onDidChangeActiveTextEditor(() => schedule()),
       ws.onDidChangeTextDocument(edited),
       ws.onDidOpenTextDocument((d) => changed(d.uri)),
       ws.onDidSaveTextDocument((d) => changed(d.uri)),
       ws.onDidCloseTextDocument((d) => changed(d.uri)),
-      ws.onDidChangeWorkspaceFolders(reset),
     );
     if (ws.onDidRenameFiles)
       listeners.push(
@@ -374,12 +428,16 @@ function index(v, conn, options, excluded) {
     watcher.onDidChange(changed);
   }
   const trust = ws.onDidGrantWorkspaceTrust?.(reset);
+  const folders = ws.onDidChangeWorkspaceFolders?.(reset);
+  const editor = w.onDidChangeActiveTextEditor?.(reset);
   return {
     reset,
     snapshot,
     dispose() {
       disposed = true;
       trust?.dispose();
+      folders?.dispose();
+      editor?.dispose();
       reset();
     },
   };

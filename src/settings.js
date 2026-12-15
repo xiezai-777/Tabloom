@@ -35,6 +35,9 @@ function settings(v, ws) {
         "systemPrompt",
       ].map((k) => [k, c.get(k)]),
     );
+    // Ignore any repository-supplied value even on hosts that surface it.
+    const grant = c.inspect?.("symbolContext");
+    if (grant) settings.symbolContext = grant.globalValue === true;
     settings.prefix = Math.min(settings.prefix, 4000);
     settings.suffix = Math.min(settings.suffix, 1000);
     return settings;

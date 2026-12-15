@@ -83,6 +83,8 @@ function dashboard(api) {
             return api.systemMotion(msg.data);
           case "ready":
             return update("init");
+          case "projectSymbols":
+            return await api.projectSymbols();
           case "prefs":
             await api.prefs(msg.data);
             return send("notice", { text: tr("已保存") });
@@ -201,9 +203,11 @@ function dashboard(api) {
       .replaceAll("NONCE", nonce)
       .replace("/*STYLE*/", () => read("panel.css"))
       .replace("/*SCRIPT*/", () =>
-        read("panel.js").replace("/*LOCALE*/{}", () =>
-          JSON.stringify(webMessages()).replaceAll("<", "\\u003c"),
-        ),
+        [read("panelStats.js"), read("panel.js")]
+          .join("\n")
+          .replace("/*LOCALE*/{}", () =>
+            JSON.stringify(webMessages()).replaceAll("<", "\\u003c"),
+          ),
       );
   }
   return { open, update, dispose: () => page?.dispose() };

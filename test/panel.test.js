@@ -40,7 +40,9 @@ function panel() {
     setTimeout,
   };
   runInNewContext(
-    readFileSync(require.resolve("../media/panel.js"), "utf8"),
+    ["panelStats.js", "panel.js"]
+      .map((file) => readFileSync(require.resolve("../media/" + file), "utf8"))
+      .join("\n"),
     context,
   );
   field("base").value = "https://example.com/v1";
@@ -167,4 +169,11 @@ test("local setup discovers only loopback models; smart and fast do not auto-sen
       assert.equal(field("model").value, "deepseek-flash");
     }
   }
+});
+
+test("workspace authorization is managed outside the global preferences form", () => {
+  const { field, messages } = panel();
+  field("projectSymbols").onclick();
+  assert.equal(messages.at(-1).type, "projectSymbols");
+  assert.equal(messages.at(-1).data, undefined);
 });

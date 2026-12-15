@@ -215,11 +215,13 @@ for (const scenario of [
   "stale",
   "typing",
   "expiry",
+  "indent",
   "dismiss",
 ])
   test("NES preview " + scenario, async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
-    let changed;
+    let changed, selectionChanged;
+    const flags=new Map();
     const actions = {},
       applied = [],
       flashes = [],
@@ -231,7 +233,7 @@ for (const scenario of [
         lineAt: () => ({ text: "old()", range: 1 }),
         languageId: "js",
       },
-      selection: { active: { line: 0, character: 1 } },
+      selection: { active: { line: 0, character: scenario==="indent"?0:1 } },
       setDecorations(type, ranges) {
         if (type.borderStyle) marks.push(ranges);
       },
@@ -248,13 +250,14 @@ for (const scenario of [
         createTextEditorDecorationType: (opts) => opts,
         createStatusBarItem: () => ({ show() {}, hide() {} }),
         onDidChangeActiveTextEditor() {},
+        onDidChangeTextEditorSelection(fn){selectionChanged=fn;},
         showInformationMessage: async () => {
           if (scenario === "stale") editor.document.version++;
           return scenario === "cancel" ? undefined : "应用";
         },
         showErrorMessage: (e) => assert.fail(e),
       },
-      commands: { executeCommand() {} },
+      commands: { executeCommand(cmd,key,val){if(cmd==="setContext")flags.set(key,val);} },
       workspace: {
         onDidChangeTextDocument(fn) {
           changed = fn;
@@ -319,7 +322,21 @@ for (const scenario of [
       t.mock.timers.tick(1600);
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(marks.at(-1).length, 1);
-      if (scenario === "expiry") t.mock.timers.tick(15000);
+      if(scenario==="indent"){
+        assert.equal(flags.get("tabloom.indenting"),true);
+        assert.equal(flags.get("tabloom.hasEdit"),true);
+        const binding=require("../package.json").contributes.keybindings.find(k=>k.command==="tabloom.review"&&k.key==="tab");
+        assert.match(binding.when,/!tabloom\.indenting/);
+        editor.selection.active.character=1;
+        selectionChanged({textEditor:editor});
+        assert.equal(flags.get("tabloom.indenting"),false);
+        editor.selection.active.character=0;
+        selectionChanged({textEditor:editor});
+        assert.equal(flags.get("tabloom.indenting"),true);
+        actions.dismiss();
+        assert.equal(flags.get("tabloom.indenting"),false);
+      }
+      else if (scenario === "expiry") t.mock.timers.tick(15000);
       else if (scenario === "dismiss") actions.dismiss();
       else type();
     }

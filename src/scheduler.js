@@ -17,6 +17,7 @@ function scheduler(
     usage,
     memory,
     symbols,
+    completed,
     options,
     config,
     excluded,
@@ -63,7 +64,7 @@ function scheduler(
       const auto = timing.auto;
       // A model may intentionally abstain while typing.
       if (!eligible(doc, auto) || controller.signal.aborted) return [];
-      let opt = { ...options(), interactive: true };
+      let opt = { ...options(doc), interactive: true };
       const offset = doc.offsetAt(pos),
         version = doc.version;
       const prefix = doc.getText(
@@ -345,6 +346,13 @@ function scheduler(
               symbolKey,
               expanded: !auto,
             };
+            if (
+              !opt.symbolContext &&
+              isFim(p) &&
+              !opt.commentText &&
+              !opt.commentMode
+            )
+              completed?.(doc);
             if (auto) memory.prefetch(memory.cache, p, opt, input);
           }
         }

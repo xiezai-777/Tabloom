@@ -2,6 +2,7 @@
   "title": "Tabloom · Custom Code Completion",
   "summary": "Stream inline suggestions and preview multi-line edits using your own API or local Ollama. Supports FIM, OpenAI and Anthropic.",
   "tabloom.setup": "Tabloom: Quick Setup",
+  "tabloom.projectSymbols": "Tabloom: Manage FIM Project Symbols",
   "tabloom.menu": "Tabloom: Completion Menu",
   "tabloom.test": "Tabloom: Test Connection",
   "tabloom.toggle": "Tabloom: Pause or Resume Completions",

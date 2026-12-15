@@ -4,3 +4,7 @@ test/**
 *.vsix
 *.zip
 .gitignore
+
+jsconfig.json
+package-lock.json
+node_modules/**

@@ -113,6 +113,27 @@ function installNext({
       void v.commands.executeCommand("setContext", "tabloom.chaining", !!value);
     chaining = value;
   }
+  // A pending automatic prediction must not consume an indentation Tab.
+  // Keep Esc and the status-bar command active, including on a blank line.
+  function reviewKey() {
+    const p = pending;
+    if (!p) return;
+    const pos = p.editor.selection.active;
+    const indent =
+      p.automatic &&
+      !p.jumped &&
+      !p.editor.document.lineAt(pos.line).text.slice(0, pos.character).trim();
+    void v.commands.executeCommand("setContext", "tabloom.indenting", !!indent);
+    if (!p.jumped) {
+      action.text =
+        tr("$(arrow-right) 第 ") +
+        p.line +
+        (indent ? tr(" 行 · 点击跳转") : tr(" 行 · Tab 跳转"));
+      action.tooltip = indent
+        ? tr("点击跳转，再按 Tab 应用，Esc 忽略")
+        : tr("Tab 跳转，再按 Tab 应用，Esc 忽略");
+    }
+  }
   function reset() {
     applying = undefined;
     chain(false);
@@ -121,6 +142,8 @@ function installNext({
     predicting = undefined;
     cancelFlash?.();
     cancelFlash = undefined;
+    if (pending)
+      v.commands.executeCommand("setContext", "tabloom.indenting", false);
     if (pending) pending.editor.setDecorations(target, []);
     if (pending)
       v.commands.executeCommand("setContext", "tabloom.hasEdit", false);
@@ -157,6 +180,7 @@ function installNext({
       return reset();
     if (!p.jumped) {
       p.jumped = true;
+      reviewKey();
       editor.selection = new v.Selection(p.full.start, p.full.start);
       editor.revealRange(
         p.full,
@@ -293,6 +317,7 @@ function installNext({
       const span = (text) => block(text, start, text.length - tail);
       const changed = span(before);
       pending = {
+        automatic: !manual,
         visited: visited || new Set(),
         editor,
         version,
@@ -303,8 +328,7 @@ function installNext({
       };
       suspend?.();
       redraw();
-      action.text = tr("$(arrow-right) 第 ") + edit.line + tr(" 行 · Tab 跳转");
-      action.tooltip = tr("Tab 跳转，再按 Tab 应用，Esc 忽略");
+      reviewKey();
       action.show();
       v.commands.executeCommand("setContext", "tabloom.hasEdit", true);
     } catch (e) {
@@ -370,6 +394,8 @@ function installNext({
   if (w.onDidChangeTextEditorSelection)
     subscriptions.push(
       w.onDidChangeTextEditorSelection((e) => {
+        if (pending && !pending.jumped && e.textEditor === pending.editor)
+          reviewKey();
         if (
           pending?.jumped &&
           e.textEditor === pending.editor &&

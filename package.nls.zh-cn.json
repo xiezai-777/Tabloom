@@ -2,6 +2,7 @@
   "title": "Tabloom · 自定义代码补全",
   "summary": "自定义模型与端点，支持 FIM、OpenAI Responses、Chat Completions、Anthropic Messages 和 Ollama。流式行内补全、跨文件上下文和下一处编辑预测。",
   "tabloom.setup": "Tabloom: 快速配置单个连接 (Setup)",
+  "tabloom.projectSymbols": "Tabloom: 管理 FIM 项目符号授权",
   "tabloom.menu": "Tabloom: 补全菜单 (Menu)",
   "tabloom.test": "Tabloom: 测试连接 (Test Connection)",
   "tabloom.toggle": "Tabloom: 暂停或恢复补全 (Toggle)",
