@@ -174,12 +174,12 @@ async function main() {
         raw: { completionStyle: "smart", delay: 150, maxLines: 4, maxTokens: 96 },
         explicit: { delay: true, maxLines: true, maxTokens: true },
       }),
-      await runProfile("v1.8.2 smart + adaptive", url, {
+      await runProfile("v1.9.0 smart + adaptive", url, {
         useAdaptive: true,
         raw: { completionStyle: "smart" },
         controls: { debounce: true, length: true, contextBudget: true },
       }),
-      await runProfile("v1.8.2 smart (debounce off)", url, {
+      await runProfile("v1.9.0 smart (debounce off)", url, {
         useAdaptive: true,
         raw: { completionStyle: "smart" },
         controls: { debounce: false, length: true, contextBudget: true },

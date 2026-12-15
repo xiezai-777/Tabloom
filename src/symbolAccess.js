@@ -9,8 +9,10 @@ const { allowed } = require("./symbolPaths");
 const until = "symbols.remindAfter",
   never = "symbols.dismissed";
 const week = 7 * 24 * 60 * 60 * 1000;
-const disclosure =
-  "Tabloom 会读取本项目中相关的源文件，包括未打开的文件，并把筛选后的声明签名发送给当前模型。关闭后仍可使用当前文件补全。";
+const disclosure = () =>
+  tr(
+    "Tabloom 会读取本项目中相关的源文件，包括未打开的文件，并把筛选后的声明签名发送给当前模型。关闭后仍可使用当前文件补全。",
+  );
 
 /** @param {import("vscode").WorkspaceFolder} folder */
 function key(folder) {
@@ -144,7 +146,7 @@ function symbolAccess(v, context, conn, options, excluded, reset) {
     if (!f) return;
     const choice = decision(f);
     const items = [
-      { label: tr("仅对此项目开启"), value: true, detail: tr(disclosure) },
+      { label: tr("仅对此项目开启"), value: true, detail: disclosure() },
       { label: tr("仅对此项目关闭"), value: false },
       {
         label: tr("跟随全局设置"),
@@ -213,7 +215,7 @@ function symbolAccess(v, context, conn, options, excluded, reset) {
           " · " +
           f.name +
           "\n" +
-          tr(disclosure),
+          disclosure(),
         project,
         all,
         tr("稍后提醒"),

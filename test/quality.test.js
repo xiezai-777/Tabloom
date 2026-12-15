@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Script } = require("node:vm");
 const { clean } = require("../src/api");
-const { snippets } = require("../src/adapt");
+const { snippets } = require("../src/snippets");
 
 function insert(prefix, raw, suffix, language = "javascript") {
   return clean(raw, { prefix, suffix, language }, 12);

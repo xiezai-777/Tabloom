@@ -50,7 +50,7 @@ test("every tr() call in src/ and media/ and every panel.html token has an Engli
       if (!entry.name.endsWith(".js")) continue;
       const code = fs.readFileSync(full, "utf8");
       for (const m of code.matchAll(
-        /\btr\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\)/g,
+        /\btr\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*,?\s*\)/g,
       )) {
         const raw = m[1] !== undefined ? `"${m[1]}"` : `'${m[2]}'`;
         const value =
@@ -78,6 +78,8 @@ test("every tr() call in src/ and media/ and every panel.html token has an Engli
       untranslated.push(key);
     }
   }
+  const unused = Object.keys(en).filter((key) => !keys.has(key));
   assert.deepEqual(missing, [], "Missing keys in src/en.json");
   assert.deepEqual(untranslated, [], "Untranslated Chinese in src/en.json");
+  assert.deepEqual(unused, [], "Unused zombie keys in src/en.json");
 });

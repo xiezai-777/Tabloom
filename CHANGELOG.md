@@ -1,3 +1,17 @@
+# Tabloom 1.9.0
+
+- **核心状态机显式结构重构（零行为变更）**：重构 `src/scheduler.js`、`src/next.js`、`src/symbols.js` 与 `src/inline.js`，将散落的闭包状态统一收拢为显式状态对象（`state` / `indexState`），拆出纯函数与具名阶段处理器并消除跨段单字母变量缩写，严格保留既有的并发安全、防闪烁冷却与原子 `Tab` 接受时序。
+- **国际化与内部残留清理**：清理 `src/en.json` 中 138 条历史僵尸词条，并将 `test/locale.test.js` 升级为「缺漏 + 死词条」双向静态门禁（同步修正多行带尾逗号 `tr(...)` 扫描盲区）；移除 `src/adaptive.js` 中旧 `opt.adaptiveControls` 兼容分支；将 `src/adapt.js` 更名为职责明确的 `src/snippets.js`。
+- **Ollama 思考模型开箱兼容（如 `qwen3`、`deepseek-r1`）**：修复 `src/api.js` 中对本机 Ollama 关闭思考的死代码问题；不再对所有模型盲发 `think: false`（避免 `qwen2.5-coder` 等非思考模型报 HTTP 400），而是在流式或 JSON 响应检测到 `thinking` 字段时立刻中止并带 `think: false` 重试一次，按 `(url, model)` 内存缓存且遇 400 自动自愈。
+- **打包瘦身与文档同步**：将 `media/icon.png` 无损视觉优化为 `256×256` 索引色 PNG（100 KB → 2.1 KB）并在 `.vscodeignore` 排除仅网页跳转用的 `docs/`，VSIX 体积从 275 KB 降至约 170 KB；同步清理后的 `README.md` 与 `docs/advanced.md` 至扩展商店。
+
+## English
+
+- **Explicit state-machine refactoring (zero behavior change)**: Refactored `src/scheduler.js`, `src/next.js`, `src/symbols.js`, and `src/inline.js` to consolidate scattered closure variables into explicit state objects, extract pure/stage helpers, and replace single-letter identifiers while preserving concurrency safety, anti-flicker cooldowns, and atomic `Tab` acceptance semantics.
+- **i18n & codebase cleanup**: Pruned 138 unused zombie keys from `src/en.json` and upgraded `test/locale.test.js` to a bidirectional gate (missing translations + unused keys, including multiline `tr(...)` calls); removed the leftover `opt.adaptiveControls` branch in `src/adaptive.js`; renamed `src/adapt.js` to `src/snippets.js`.
+- **Out-of-the-box Ollama thinking model compatibility (`qwen3`, `deepseek-r1`, etc.)**: Fixed dead `think: false` code in `src/api.js`; avoids sending `think: false` blindly to non-thinking models (which causes HTTP 400 on `qwen2.5-coder`), instead detecting Ollama's `thinking` field on the first chunk/response, immediately retrying once with `think: false`, caching per `(url, model)` in memory, and self-healing if a replaced tag later returns HTTP 400.
+- **VSIX slimming & docs sync**: Optimized `media/icon.png` to a crisp `256×256` indexed PNG (100 KB → 2.1 KB) and excluded web-only `docs/` via `.vscodeignore`, shrinking the VSIX from 275 KB to ~170 KB while syncing cleaned `README.md` and `docs/advanced.md`.
+
 # Tabloom 1.8.2
 
 - **配置与代码深度瘦身（30 → 21 项设置，20 → 17 条命令）**：

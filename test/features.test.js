@@ -9,7 +9,7 @@ const {
   measurements,
   stats,
 } = require("../src/services");
-const { snippets } = require("../src/adapt");
+const { snippets } = require("../src/snippets");
 const { build, complete } = require("../src/api");
 const http = require("node:http");
 async function server(t, handler) {
@@ -152,6 +152,118 @@ for (const stream of [true, false])
       );
     },
   );
+test("Ollama thinking models retry with think:false, cache per model, and self-heal on 400", async (t) => {
+  const seen = [];
+  let rejectThink = false;
+  const base = await server(t, async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const data = JSON.parse(raw);
+    seen.push({ model: data.model, think: data.think, stream: data.stream });
+    if (data.model === "qwen2.5-coder:3b") {
+      if (Object.hasOwn(data, "think")) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ error: "does not support thinking" }));
+      }
+      return res.end(JSON.stringify({ response: "a + b;" }));
+    }
+    if (rejectThink && Object.hasOwn(data, "think")) {
+      res.statusCode = 400;
+      return res.end(JSON.stringify({ error: "does not support thinking" }));
+    }
+    if (data.stream) {
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      if (data.think !== false && !rejectThink) {
+        res.write('{"response":"","thinking":"Let me think","done":false}\n');
+        res.end('{"response":"","thinking":"...","done":true}\n');
+        return;
+      }
+      res.write('{"response":"4","done":false}\n');
+      res.end('{"response":"2;","done":true}\n');
+      return;
+    }
+    if (data.think !== false && !rejectThink) {
+      return res.end(JSON.stringify({ response: "", thinking: "reasoning..." }));
+    }
+    res.end(JSON.stringify({ response: "42;" }));
+  });
+  const qwen3 = profileOf({
+    base,
+    protocol: "ollama",
+    auth: "无认证",
+    model: "qwen3:4b",
+    mode: "chat",
+  });
+  const coder = profileOf({
+    base,
+    protocol: "ollama",
+    auth: "无认证",
+    model: "qwen2.5-coder:3b",
+    mode: "fim",
+  });
+  const { complete } = require("../src/api");
+  // Non-thinking model never receives think:false.
+  assert.equal(
+    await complete(coder, { ...opt, stream: false }, ctx, new AbortController()),
+    "a + b",
+  );
+  // First streaming call on qwen3 detects thinking and retries once with think:false.
+  assert.equal(
+    await complete(qwen3, { ...opt, stream: true }, ctx, new AbortController()),
+    "42",
+  );
+  // Second call reuses the in-memory cache and sends think:false immediately.
+  assert.equal(
+    await complete(qwen3, { ...opt, stream: false }, ctx, new AbortController()),
+    "42",
+  );
+  assert.deepEqual(
+    seen.map((x) => [x.model, x.think]),
+    [
+      ["qwen2.5-coder:3b", undefined],
+      ["qwen3:4b", undefined],
+      ["qwen3:4b", false],
+      ["qwen3:4b", false],
+    ],
+  );
+  // If the tag is later replaced with a non-thinking model returning 400, cache self-heals.
+  rejectThink = true;
+  seen.length = 0;
+  assert.equal(
+    await complete(qwen3, { ...opt, stream: false }, ctx, new AbortController()),
+    "42",
+  );
+  assert.deepEqual(
+    seen.map((x) => x.think),
+    [false, undefined],
+  );
+  // Fresh non-streaming thinking model also detects JSON thinking and retries once.
+  rejectThink = false;
+  seen.length = 0;
+  const qwen3Json = profileOf({
+    base,
+    protocol: "ollama",
+    auth: "无认证",
+    model: "qwen3:8b",
+    mode: "chat",
+  });
+  assert.equal(
+    await complete(
+      qwen3Json,
+      { ...opt, stream: false },
+      ctx,
+      new AbortController(),
+    ),
+    "42",
+  );
+  assert.deepEqual(
+    seen.map((x) => [x.model, x.think]),
+    [
+      ["qwen3:8b", undefined],
+      ["qwen3:8b", false],
+    ],
+  );
+});
 test("latency summary with failures", () => {
   assert.deepEqual(
     stats([

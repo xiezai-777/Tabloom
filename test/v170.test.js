@@ -222,10 +222,9 @@ test("adaptive debounce waits for min samples, ignores timeouts, respects bounds
   assert.equal(adaptive.debounceMs(explicitDelay), 40);
 
   // Kill switch disables adaptive debounce cleanly
-  assert.equal(
-    adaptive.debounceMs({ ...smartOpt, adaptiveControls: { debounce: false } }),
-    150,
-  );
+  const noDebounce = createAdaptive({ debounce: false });
+  for (let i = 0; i < 10; i++) noDebounce.recordOutcome("cancelled");
+  assert.equal(noDebounce.debounceMs(smartOpt), 150);
 });
 
 test("context-aware smart length tightens member access, expands headers and obeys explicit maxLines", () => {

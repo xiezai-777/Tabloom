@@ -9,6 +9,20 @@ const paths = {
   chat: "/chat/completions",
   messages: "/messages",
 };
+const ollamaNoThink = new Set();
+
+function ollamaKey(p) {
+  return p.protocol === "ollama" ? (p.url || "") + "\0" + (p.model || "") : "";
+}
+
+function rememberOllamaNoThink(key) {
+  if (!key) return;
+  ollamaNoThink.delete(key);
+  ollamaNoThink.add(key);
+  if (ollamaNoThink.size > 64) {
+    ollamaNoThink.delete(ollamaNoThink.values().next().value);
+  }
+}
 
 function endpoint(value, protocol) {
   const u = new URL(value.trim());
@@ -150,8 +164,18 @@ function build(p, opt, context) {
   }
   if (deepSeek) {
     if (protocol === "responses") body.reasoning = { effort: "none" };
-    else if (protocol === "ollama") body.think = false;
     else body.thinking = { type: "disabled" };
+  } else if (protocol === "ollama") {
+    const key = ollamaKey(p);
+    if (
+      opt.ollamaNoThink === true ||
+      opt.reasoning === "none" ||
+      (opt.ollamaNoThink !== false &&
+        (!opt.reasoning || opt.reasoning === "default") &&
+        ollamaNoThink.has(key))
+    ) {
+      body.think = false;
+    }
   } else if (opt.reasoning && opt.reasoning !== "default") {
     if (protocol === "responses") body.reasoning = { effort: opt.reasoning };
     if (protocol === "chat") body.reasoning_effort = opt.reasoning;
@@ -368,100 +392,150 @@ async function complete(
     timedOut = true;
     controller.abort(new DOMException("Timed out", "TimeoutError"));
   }, opt.timeout * 1000);
+  const modelKey = ollamaKey(p);
+  const allowAutoNoThink =
+    p.protocol === "ollama" && (!opt.reasoning || opt.reasoning === "default");
+  let reqOpt = opt;
   try {
-    if (opt.symbolCurrent && !opt.symbolCurrent()) return "";
-    const res = await fetch(deepSeekFimUrl(p, ctx) || p.url, {
-      ...build(p, opt, ctx),
-      signal: controller.signal,
-    });
-    headers();
-    phase = tr("等待首个输出");
-    if (!res.ok) {
-      await res.body?.cancel();
-      const error = httpFailure(res.status);
-      if (isFim(p, ctx) && [400, 404].includes(res.status))
-        error.message += tr(" · 该服务商可能不支持 FIM，可切换 Chat 模式");
-      throw error;
-    }
-    let text = "";
-    const mime = res.headers.get("content-type") || "";
-    const ndjson =
-      /ndjson/i.test(mime) ||
-      (p.protocol === "ollama" &&
-        opt.stream &&
-        !/event-stream|application\/json/i.test(mime));
-    if (ndjson || /event-stream/i.test(mime)) {
-      for await (const event of events(res.body, ndjson)) {
-        if (!event.trim()) continue;
-        if (event.trim() === "[DONE]") break;
-        const obj = JSON.parse(event);
-        if (
-          obj.type === "response.completed" ||
-          obj.type === "response.incomplete"
-        ) {
-          if (!text && obj.response) text = extract(obj.response);
-          break;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (opt.symbolCurrent && !opt.symbolCurrent()) return "";
+      const usedCachedNoThink =
+        attempt === 0 &&
+        allowAutoNoThink &&
+        reqOpt.ollamaNoThink === undefined &&
+        ollamaNoThink.has(modelKey);
+      const res = await fetch(deepSeekFimUrl(p, ctx) || p.url, {
+        ...build(p, reqOpt, ctx),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        await res.body?.cancel();
+        if (attempt === 0 && res.status === 400 && usedCachedNoThink) {
+          ollamaNoThink.delete(modelKey);
+          reqOpt = { ...opt, ollamaNoThink: false };
+          continue;
         }
-        if (obj.type === "message_stop") break;
-        const chunk = extract(obj);
-        if (typeof chunk !== "string")
-          throw Error(tr("无法解析流式响应，请检查协议"));
-        if (!text && chunk) mark();
-        text += chunk;
-        controller.signal.throwIfAborted();
-        if (ctx.task !== "next-edit") {
-          const stop = text.search(/\r?\n\r?\n/);
-          if (!opt.commentMode && !opt.allowBlankLines && stop >= 0) {
-            text = text.slice(0, stop);
+        headers();
+        phase = tr("等待首个输出");
+        const error = httpFailure(res.status);
+        if (isFim(p, ctx) && [400, 404].includes(res.status))
+          error.message += tr(" · 该服务商可能不支持 FIM，可切换 Chat 模式");
+        throw error;
+      }
+      headers();
+      phase = tr("等待首个输出");
+      let text = "";
+      let retryWithoutThinking = false;
+      const mime = res.headers.get("content-type") || "";
+      const ndjson =
+        /ndjson/i.test(mime) ||
+        (p.protocol === "ollama" &&
+          reqOpt.stream &&
+          !/event-stream|application\/json/i.test(mime));
+      if (ndjson || /event-stream/i.test(mime)) {
+        for await (const event of events(res.body, ndjson)) {
+          if (!event.trim()) continue;
+          if (event.trim() === "[DONE]") break;
+          const obj = JSON.parse(event);
+          if (
+            obj.type === "response.completed" ||
+            obj.type === "response.incomplete"
+          ) {
+            if (!text && obj.response) text = extract(obj.response);
             break;
           }
-          if (opt.onPartial && chunk && !/^\s*`{1,3}[^\n]*$/.test(text)) {
-            const preview = opt.commentText
-              ? ""
-              : clean(
-                  text,
-                  ctx,
-                  opt.maxLines,
-                  opt.commentMode,
-                  opt.finishBlock,
-                  {
-                    blockBoundary: opt.blockBoundary,
-                    explicitMaxLines: opt.explicitMaxLines,
-                  },
-                );
-            if (preview) opt.onPartial(preview);
+          if (obj.type === "message_stop") break;
+          const chunk = extract(obj);
+          if (typeof chunk !== "string")
+            throw Error(tr("无法解析流式响应，请检查协议"));
+          if (
+            attempt === 0 &&
+            allowAutoNoThink &&
+            reqOpt.ollamaNoThink !== true &&
+            !text &&
+            !chunk &&
+            typeof obj.thinking === "string" &&
+            obj.thinking.length > 0
+          ) {
+            rememberOllamaNoThink(modelKey);
+            reqOpt = { ...opt, ollamaNoThink: true };
+            retryWithoutThinking = true;
+            break;
           }
+          if (!text && chunk) mark();
+          text += chunk;
+          controller.signal.throwIfAborted();
+          if (ctx.task !== "next-edit") {
+            const stop = text.search(/\r?\n\r?\n/);
+            if (!opt.commentMode && !opt.allowBlankLines && stop >= 0) {
+              text = text.slice(0, stop);
+              break;
+            }
+            if (opt.onPartial && chunk && !/^\s*`{1,3}[^\n]*$/.test(text)) {
+              const preview = opt.commentText
+                ? ""
+                : clean(
+                    text,
+                    ctx,
+                    opt.maxLines,
+                    opt.commentMode,
+                    opt.finishBlock,
+                    {
+                      blockBoundary: opt.blockBoundary,
+                      explicitMaxLines: opt.explicitMaxLines,
+                    },
+                  );
+              if (preview) opt.onPartial(preview);
+            }
+          }
+          if (ndjson && obj.done) break;
+          if (ctx.task === "next-edit" || !chunk.includes("\n")) continue;
+          const content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
+          const body = stripEcho(content, ctx.prefix, true).trimStart();
+          const cap =
+            opt.maxLines +
+            ((opt.commentMode || (opt.blockBoundary && !opt.explicitMaxLines)) &&
+            opt.finishBlock
+              ? EXTRA_LINES
+              : 0);
+          if ((body.match(/\n/g) || []).length >= cap) break;
         }
-        if (ndjson && obj.done) break;
-        if (ctx.task === "next-edit" || !chunk.includes("\n")) continue;
-        const content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
-        const body = stripEcho(content, ctx.prefix, true).trimStart();
-        const cap =
-          opt.maxLines +
-          ((opt.commentMode || (opt.blockBoundary && !opt.explicitMaxLines)) &&
-          opt.finishBlock
-            ? EXTRA_LINES
-            : 0);
-        if ((body.match(/\n/g) || []).length >= cap) break;
+      } else {
+        const obj = await readJSON(res);
+        text = extract(obj);
+        if (
+          attempt === 0 &&
+          allowAutoNoThink &&
+          reqOpt.ollamaNoThink !== true &&
+          !text &&
+          typeof obj.thinking === "string" &&
+          obj.thinking.length > 0
+        ) {
+          rememberOllamaNoThink(modelKey);
+          reqOpt = { ...opt, ollamaNoThink: true };
+          continue;
+        }
       }
-    } else text = extract(await readJSON(res));
-    if (text) mark();
-    if (ctx.task === "next-edit") return text;
-    controller.signal.throwIfAborted();
-    if (opt.commentText) return require("./cursor").commentText(text);
-    return clean(
-      opt.commentMode || opt.allowBlankLines
-        ? text
-        : text.split(/\r?\n\r?\n/, 1)[0],
-      ctx,
-      opt.maxLines,
-      opt.commentMode,
-      opt.finishBlock,
-      {
-        blockBoundary: opt.blockBoundary,
-        explicitMaxLines: opt.explicitMaxLines,
-      },
-    );
+      if (retryWithoutThinking) continue;
+      if (text) mark();
+      if (ctx.task === "next-edit") return text;
+      controller.signal.throwIfAborted();
+      if (opt.commentText) return require("./cursor").commentText(text);
+      return clean(
+        opt.commentMode || opt.allowBlankLines
+          ? text
+          : text.split(/\r?\n\r?\n/, 1)[0],
+        ctx,
+        opt.maxLines,
+        opt.commentMode,
+        opt.finishBlock,
+        {
+          blockBoundary: opt.blockBoundary,
+          explicitMaxLines: opt.explicitMaxLines,
+        },
+      );
+    }
+    return "";
   } catch (e) {
     if (timedOut) throw Error(phase + tr("超时（") + opt.timeout + tr(" 秒）"));
     if (e instanceof SyntaxError)

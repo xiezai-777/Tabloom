@@ -99,18 +99,6 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     if (list.length > WINDOW_SIZE) list.shift();
   }
 
-  function controlsFor(opt) {
-    if (!opt?.adaptiveControls || typeof opt.adaptiveControls !== "object")
-      return baseControls;
-    return {
-      debounce: baseControls.debounce && opt.adaptiveControls.debounce !== false,
-      length: baseControls.length && opt.adaptiveControls.length !== false,
-      contextBudget:
-        baseControls.contextBudget &&
-        opt.adaptiveControls.contextBudget !== false,
-    };
-  }
-
   function recordEdit(now = Date.now()) {
     if (lastEditAt > 0) {
       const delta = now - lastEditAt;
@@ -150,7 +138,7 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     if (manual) return 0;
     const base = Number.isFinite(opt?.delay) ? opt.delay : 150;
     if (opt?.explicit?.delay) return base;
-    if (!controlsFor(opt).debounce) return base;
+    if (!baseControls.debounce) return base;
     if (
       keyIntervals.length < MIN_TIMING_SAMPLES &&
       outcomes.length < MIN_TIMING_SAMPLES
@@ -227,7 +215,7 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
       };
     }
 
-    if (style === "smart" && auto && controlsFor(opt).length) {
+    if (style === "smart" && auto && baseControls.length) {
       if (isMemberAccess(prefix, suffix)) {
         if (!explicitMaxLines) maxLines = 1;
         if (!explicitMaxTokens) maxTokens = Math.min(maxTokens, 64);
@@ -261,7 +249,7 @@ function createAdaptive(initialControls = DEFAULT_CONTROLS) {
     let suffix = Math.min(opt.suffix ?? 1000, 1000);
     let symbolBudget =
       opt.symbolBudget ?? (opt.fast || opt.completionStyle === "fast" ? 600 : 1200);
-    if (!controlsFor(opt).contextBudget || !connectionId) {
+    if (!baseControls.contextBudget || !connectionId) {
       return { prefix, suffix, symbolBudget };
     }
     const samples = latencies.get(connectionId) || [];
