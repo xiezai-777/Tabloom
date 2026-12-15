@@ -297,7 +297,7 @@ function index(v, conn, options, excluded) {
         id,
       };
   }
-  function snapshot(doc, prefix, offset, fast) {
+  function snapshot(doc, prefix, offset, fast, symbolBudget) {
     const s = state;
     if (
       !s?.groups ||
@@ -358,7 +358,7 @@ function index(v, conn, options, excluded) {
     }
     const version = doc.version;
     const symbols = list.sort((a, b) => b.rank - a.rank).map((x) => x.item);
-    const hint = render(symbols, fast);
+    const hint = render(symbols, fast, symbolBudget);
     if (!hint) return;
     return {
       symbols,

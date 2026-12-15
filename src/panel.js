@@ -10,23 +10,54 @@ const {
   listModels,
   modelEndpoint,
 } = require("./services");
+
+const DOCS_BASE =
+  "https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md";
+const DOC_SECTIONS = {
+  top: "",
+  protocols: "#protocols--endpoints",
+  styles: "#routing--completion-styles",
+  adaptive: "#adaptive-strategies--guardrails",
+  cache: "#caching-prefetch--streaming",
+  truncation: "#language-truncation--symbol-resolution",
+  metrics: "#metrics--7-day-local-history",
+};
+
+const WEBVIEW_SCRIPTS = [
+  "panelCore.js",
+  "panelStats.js",
+  "panelConnection.js",
+  "panelSettings.js",
+  "panel.js",
+];
+
 function dashboard(api) {
   let page, fetching, speed;
   function update(reason = "update") {
     if (!page) return;
-    const { profiles, active } = api.state();
+    const { profiles = [], active = null } = api.state();
+    const activeProfile = profiles.find((p) => p.id === active);
     page.webview.postMessage({
       type: reason,
       active,
-      host: api.host,
+      paused: Boolean(api.paused?.()),
+      failure: api.failure?.() || "",
+      host: api.host || "",
       effects: api.effects?.enabled,
       motion: api.effects?.motion,
       profiles: profiles.map((p) => ({
         ...publicInfo(p),
-        stats: api.stats(p),
+        stats: api.stats?.(p),
       })),
       prefs: api.options(),
-      conflicts: api.conflicts.info(),
+      overrides: api.overrides?.(activeProfile) || [],
+      project: api.projectStatus?.() || {
+        trusted: false,
+        globalEnabled: false,
+        activeFolder: null,
+        folders: [],
+      },
+      conflicts: api.conflicts?.info?.(),
       defaultPrompt: require("./smart").DEFAULT_PROMPT,
     });
   }
@@ -37,7 +68,7 @@ function dashboard(api) {
     }
     page = v.window.createWebviewPanel(
       "tabloom.dashboard",
-      tr("Tabloom · 补全设置"),
+      tr("Tabloom · 控制面板"),
       v.ViewColumn.Active,
       {
         enableScripts: true,
@@ -46,7 +77,7 @@ function dashboard(api) {
       },
     );
     const trusted = new Set();
-    let pending;
+    let pending, pendingResetToken;
     const target = (p) =>
       JSON.stringify([p.url, modelEndpoint(p), p.auth, p.protocol]);
     const panel = page,
@@ -59,34 +90,84 @@ function dashboard(api) {
       fetching?.abort();
     });
     page.webview.onDidReceiveMessage(async (msg) => {
-      const { profiles } = api.state();
+      const { profiles = [] } = api.state();
       const old = profiles.find((p) => p.id === msg.id);
       const send = (type, extra = {}) =>
         panel.webview.postMessage({ type, seq: msg.seq, ...extra });
       try {
         switch (msg.type) {
+          case "togglePause":
+            await api.togglePause?.();
+            update();
+            return;
+          case "setProjectAccess":
+            await api.setProjectAccess?.(
+              msg.data?.folderId,
+              msg.data?.value,
+            );
+            update();
+            return send("notice", { text: tr("已更新项目授权") });
+          case "resetPreview": {
+            const preview = api.resetPreview?.() || {
+              items: [],
+              preserved: [],
+            };
+            pendingResetToken = preview.items.length
+              ? crypto.randomUUID()
+              : undefined;
+            return send("resetPreview", {
+              preview,
+              token: pendingResetToken,
+            });
+          }
+          case "resetDefaults": {
+            if (!pendingResetToken || msg.token !== pendingResetToken)
+              throw Error(tr("请先预览将重置的设置项"));
+            pendingResetToken = undefined;
+            await api.resetDefaults?.();
+            update("init");
+            return send("notice", { text: tr("已恢复智能默认设置") });
+          }
+          case "openSettings":
+            await api.openSettings?.();
+            return;
+          case "inspectStyle":
+            await api.inspectStyle?.();
+            return;
+          case "openDocs": {
+            const hash =
+              DOC_SECTIONS[msg.data] !== undefined
+                ? DOC_SECTIONS[msg.data]
+                : "";
+            if (v.env?.openExternal && v.Uri?.parse)
+              await v.env.openExternal(v.Uri.parse(DOCS_BASE + hash));
+            return;
+          }
           case "copilotLink":
             try {
-              await api.conflicts.setLinked(msg.data);
+              await api.conflicts?.setLinked?.(msg.data);
             } finally {
               update();
             }
             return;
           case "clearHistory":
-            await api.clearHistory();
+            await api.clearHistory?.();
             update();
             return send("notice", { text: tr("已清空本地历史") });
           case "forget":
-            await api.forget();
+            await api.forget?.();
             return send("notice", { text: tr("已重置") });
           case "systemMotion":
-            return api.systemMotion(msg.data);
+            return api.systemMotion?.(msg.data);
           case "ready":
             return update("init");
           case "projectSymbols":
-            return await api.projectSymbols();
+            await api.projectSymbols?.();
+            update();
+            return;
           case "prefs":
             await api.prefs(msg.data);
+            update();
             return send("notice", { text: tr("已保存") });
           case "cancel":
             pending = undefined;
@@ -121,11 +202,14 @@ function dashboard(api) {
             }
             return;
           }
-          case "test":
+          case "test": {
+            const passed = Boolean(old && (await api.test(old)));
             send("tested", {
-              testedId: old && (await api.test(old)) ? old.id : undefined,
+              testedId: passed ? old.id : undefined,
             });
+            if (passed) send("connected", { id: old.id, model: old.model });
             return;
+          }
           case "models":
           case "save": {
             if (msg.id && !old) throw Error(tr("连接已变化，请刷新面板"));
@@ -183,7 +267,10 @@ function dashboard(api) {
             if (!p.model) throw Error(tr("请填写模型 ID"));
             if ((!old || target(old) !== destination) && !approved)
               return confirm();
-            if (await api.save(p, true)) update("init");
+            if (await api.save(p, true)) {
+              update("init");
+              send("connected", { id: p.id, model: p.model });
+            }
             return;
           }
         }
@@ -203,7 +290,7 @@ function dashboard(api) {
       .replaceAll("NONCE", nonce)
       .replace("/*STYLE*/", () => read("panel.css"))
       .replace("/*SCRIPT*/", () =>
-        [read("panelStats.js"), read("panel.js")]
+        WEBVIEW_SCRIPTS.map((file) => read(file))
           .join("\n")
           .replace("/*LOCALE*/{}", () =>
             JSON.stringify(webMessages()).replaceAll("<", "\\u003c"),
@@ -212,4 +299,4 @@ function dashboard(api) {
   }
   return { open, update, dispose: () => page?.dispose() };
 }
-module.exports = { dashboard };
+module.exports = { dashboard, WEBVIEW_SCRIPTS };

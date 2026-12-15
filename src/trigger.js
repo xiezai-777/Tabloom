@@ -3,7 +3,7 @@ const { tr } = require("./locale");
 
 // The editor can delay or omit automatic provider calls. Measure debounce
 // from the edit, and issue a single fallback only if no provider call arrived.
-function triggers(v, subscriptions, eligible, delay) {
+function triggers(v, subscriptions, eligible, delay, onEdit) {
   const w = v.window;
   const output = w.createOutputChannel?.(tr("Tabloom · 补全触发"));
   if (output) subscriptions.push(output);
@@ -65,8 +65,10 @@ function triggers(v, subscriptions, eligible, delay) {
         if (
           e.document === w.activeTextEditor?.document &&
           e.contentChanges?.length
-        )
+        ) {
+          onEdit?.();
           schedule(w.activeTextEditor);
+        }
       }),
     );
   subscriptions.push({ dispose: clear });

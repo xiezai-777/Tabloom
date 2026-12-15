@@ -402,7 +402,9 @@ function declarations(source, ref, local) {
     return;
   }
 }
-function render(symbols, fast) {
+function render(symbols, fast, budget) {
+  const maxChars =
+    Number.isInteger(budget) && budget > 0 ? budget : fast ? 600 : 1200;
   let hint = "";
   const seen = new Set();
   for (const { name, members, fn } of symbols || []) {
@@ -412,7 +414,7 @@ function render(symbols, fast) {
     for (const member of new Set(members)) {
       const next =
         "// class " + name + " { " + [...list, member].join("; ") + "; }";
-      if (next.length + hint.length + 1 > (fast ? 600 : 1200)) continue;
+      if (next.length + hint.length + 1 > maxChars) continue;
       line = next;
       list.push(member);
       if (list.length === 8) break;
@@ -420,7 +422,7 @@ function render(symbols, fast) {
     if (
       line &&
       !/[\r\n]/.test(line) &&
-      hint.length + line.length + 1 <= (fast ? 600 : 1200)
+      hint.length + line.length + 1 <= maxChars
     ) {
       hint += line + "\n";
       seen.add(name);

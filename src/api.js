@@ -71,9 +71,11 @@ function build(p, opt, context) {
       !opt.commentMode &&
       !opt.commentText
     )
-      wire = require("./declarations").render(symbols, opt.fast) + wire;
+      wire =
+        require("./declarations").render(symbols, opt.fast, opt.symbolBudget) +
+        wire;
   }
-  const stop = opt.commentMode ? undefined : ["\n\n"];
+  const stop = opt.commentMode || opt.allowBlankLines ? undefined : ["\n\n"];
   if (isFim(p, context) && protocol === "chat") {
     const body = {
       model,
@@ -264,10 +266,18 @@ const {
   plausible,
   commentOnly,
   blockLines,
+  blockBoundaryLines,
   EXTRA_LINES,
 } = require("./quality");
 
-function clean(raw, ctx, limit, commentMode = false, finishBlock = false) {
+function clean(
+  raw,
+  ctx,
+  limit,
+  commentMode = false,
+  finishBlock = false,
+  extra = {},
+) {
   let s = raw
     .replace(/\r\n?/g, "\n")
     .replace(/^\s*\x60{3}[^\n]*\n/, "")
@@ -281,7 +291,11 @@ function clean(raw, ctx, limit, commentMode = false, finishBlock = false) {
   const lines = s.split("\n");
   const cap = limit + leading;
   const end =
-    commentMode && finishBlock ? blockLines(lines, cap, ctx.language) : cap;
+    commentMode && finishBlock
+      ? blockLines(lines, cap, ctx.language)
+      : finishBlock && extra.blockBoundary
+        ? blockBoundaryLines(lines, cap, ctx, Boolean(extra.explicitMaxLines))
+        : cap;
   s = lines.slice(0, end).join("\n").trimEnd();
   s = stripSuffix(s, tail, ctx);
   if (commentMode && commentOnly(s, ctx.language)) return "";
@@ -389,7 +403,7 @@ async function complete(
         controller.signal.throwIfAborted();
         if (ctx.task !== "next-edit") {
           const stop = text.search(/\r?\n\r?\n/);
-          if (!opt.commentMode && stop >= 0) {
+          if (!opt.commentMode && !opt.allowBlankLines && stop >= 0) {
             text = text.slice(0, stop);
             break;
           }
@@ -402,6 +416,10 @@ async function complete(
                   opt.maxLines,
                   opt.commentMode,
                   opt.finishBlock,
+                  {
+                    blockBoundary: opt.blockBoundary,
+                    explicitMaxLines: opt.explicitMaxLines,
+                  },
                 );
             if (preview) opt.onPartial(preview);
           }
@@ -411,7 +429,11 @@ async function complete(
         const content = text.replace(/^\s*\x60{3}[^\n]*\n/, "");
         const body = stripEcho(content, ctx.prefix, true).trimStart();
         const cap =
-          opt.maxLines + (opt.commentMode && opt.finishBlock ? EXTRA_LINES : 0);
+          opt.maxLines +
+          ((opt.commentMode || (opt.blockBoundary && !opt.explicitMaxLines)) &&
+          opt.finishBlock
+            ? EXTRA_LINES
+            : 0);
         if ((body.match(/\n/g) || []).length >= cap) break;
       }
     } else text = extract(await readJSON(res));
@@ -420,11 +442,17 @@ async function complete(
     controller.signal.throwIfAborted();
     if (opt.commentText) return require("./cursor").commentText(text);
     return clean(
-      opt.commentMode ? text : text.split(/\r?\n\r?\n/, 1)[0],
+      opt.commentMode || opt.allowBlankLines
+        ? text
+        : text.split(/\r?\n\r?\n/, 1)[0],
       ctx,
       opt.maxLines,
       opt.commentMode,
       opt.finishBlock,
+      {
+        blockBoundary: opt.blockBoundary,
+        explicitMaxLines: opt.explicitMaxLines,
+      },
     );
   } catch (e) {
     if (timedOut) throw Error(phase + tr("超时（") + opt.timeout + tr(" 秒）"));

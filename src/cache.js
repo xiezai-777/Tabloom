@@ -1,12 +1,16 @@
 "use strict";
 const { recentCompletions } = require("./inline");
 /** @typedef {{doc:object, version:number, prefix:string, suffix:string, texts:string[], time:number}} Candidate */
-function completionCache(v, subscriptions, conn, excluded, run) {
+function completionCache(v, subscriptions, conn, excluded, run, adaptive) {
   const { window: w, workspace: ws } = v;
   let speculative, cache;
   const recent = recentCompletions();
-  function stopAhead() {
+  function stopAhead(hit = false) {
     if (!speculative) return;
+    if (speculative.requested && !speculative.tracked) {
+      speculative.tracked = true;
+      adaptive?.recordPrefetch?.(hit);
+    }
     clearTimeout(speculative.timer);
     speculative.ctrl.abort();
     speculative = undefined;
@@ -17,10 +21,11 @@ function completionCache(v, subscriptions, conn, excluded, run) {
       !opt.auto ||
       opt.commentMode ||
       !entry.texts[0] ||
-      (opt.diagnostics && input.diagnostics?.length)
+      (opt.diagnostics && input.diagnostics?.length) ||
+      (adaptive && !adaptive.allowPrefetch(opt))
     )
       return;
-    stopAhead();
+    stopAhead(false);
     const tail = entry.texts[0].replace(
       /\n/g,
       entry.doc.eol === 2 ? "\r\n" : "\n",
@@ -30,6 +35,8 @@ function completionCache(v, subscriptions, conn, excluded, run) {
       feedback: undefined,
       ctrl: new AbortController(),
       texts: [],
+      requested: false,
+      tracked: false,
       offset: entry.offset + tail.length,
       prefix: (entry.prefix + tail).slice(-opt.prefix),
     });
@@ -54,6 +61,7 @@ function completionCache(v, subscriptions, conn, excluded, run) {
           "code"
         )
           return;
+        target.requested = true;
         const result = await run(
           p,
           opt,

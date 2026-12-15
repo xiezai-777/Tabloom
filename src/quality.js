@@ -295,6 +295,62 @@ function blockLines(lines, limit, language) {
   return source.slice(0, last + 1).split("\n").length;
 }
 
+// Close at a confirmed syntax boundary for full/header block completions.
+// Strictly obeys explicit user line limits and truncates conservatively when
+// block closure cannot be confirmed.
+function blockBoundaryLines(lines, limit, ctx, explicitMaxLines = false) {
+  const language = ctx?.language || "";
+  const maxEnd = explicitMaxLines ? limit : limit + EXTRA_LINES;
+  const bounded = lines.slice(0, maxEnd);
+  const lastLine = (ctx?.prefix || "").split(/\r?\n/).pop() || "";
+
+  if (python.test(language) && /^[ \t]*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(lastLine)) {
+    const headerIndent = lastLine.search(/\S/);
+    const dedent = bounded.findIndex(
+      (l, i) => i > 0 && l.trim() && l.search(/\S/) <= headerIndent,
+    );
+    if (dedent >= 0) return Math.min(explicitMaxLines ? limit : maxEnd, dedent);
+    if (explicitMaxLines || lines.length <= limit) return limit;
+    const code = bounded.filter((l) => l.trim() && !/^\s*#/.test(l));
+    const last = code.at(-1);
+    if (
+      !last ||
+      last.search(/\S/) <= headerIndent ||
+      last.search(/\S/) !== code[0].search(/\S/) ||
+      !/^\s*(?:return|raise|pass)\b/.test(last) ||
+      /(?:\\|[+*/=,-])\s*$/.test(last) ||
+      scan(code.join("\n"), language).open
+    )
+      return limit;
+    return Math.max(limit, bounded.lastIndexOf(last) + 1);
+  }
+
+  if (
+    /^(javascript|typescript|js|ts|javascriptreact|typescriptreact|java|c|cpp|csharp|go|rust|php|kotlin|swift)$/.test(
+      language,
+    ) &&
+    /\{\s*$/.test(lastLine)
+  ) {
+    const source = "{\n" + bounded.join("\n");
+    const { pairs, mismatch } = scan(source, language);
+    if (!mismatch) {
+      const closing = pairs.find(([start]) => start === 0);
+      if (closing) {
+        const endPos = closing[1];
+        const tail = source.slice(endPos + 1).split("\n", 1)[0];
+        if (/^\s*;?\s*$/.test(tail)) {
+          const closedLines = source.slice(2, endPos + 1).split("\n").length;
+          return explicitMaxLines ? Math.min(limit, closedLines) : closedLines;
+        }
+      }
+    }
+    return limit;
+  }
+
+  if (explicitMaxLines) return limit;
+  return blockLines(lines, limit, language);
+}
+
 module.exports = {
   stripEcho,
   stripSuffix,
@@ -302,5 +358,6 @@ module.exports = {
   safeEdit,
   commentOnly,
   blockLines,
+  blockBoundaryLines,
   EXTRA_LINES,
 };

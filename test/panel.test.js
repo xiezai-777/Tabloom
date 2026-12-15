@@ -10,23 +10,131 @@ function panel() {
   const messages = [],
     fields = new Map();
   function field(id) {
-    if (!fields.has(id))
+    if (!fields.has(id)) {
+      const attrs = new Map();
+      const children = [];
+      const classes = new Set();
       fields.set(id, {
+        id,
         value: "",
         checked: false,
+        hidden: false,
+        textContent: "",
+        type:
+          id === "maxLines" ||
+          id === "maxTokens" ||
+          id === "delay" ||
+          id === "timeout"
+            ? "number"
+            : [
+                  "fast",
+                  "exact",
+                  "compat",
+                  "autoNext",
+                  "usageHistory",
+                  "finishBlock",
+                  "prefetch",
+                  "crossFile",
+                  "symbolContext",
+                  "diagnostics",
+                  "style",
+                  "completeComments",
+                  "commentCode",
+                  "auto",
+                  "stream",
+                  "legacyTokens",
+                  "visualEffects",
+                  "adaptive",
+                  "copilotLink",
+                ].includes(id)
+              ? "checkbox"
+              : "text",
         focus() {},
+        reset() {},
         validity: { valid: true },
+        dataset: {},
+        querySelector: () => null,
         querySelectorAll: () => [],
-        classList: { toggle() {} },
-        replaceChildren() {},
-        setAttribute() {},
+        classList: {
+          toggle(name, flag) {
+            if (flag === undefined) {
+              if (classes.has(name)) classes.delete(name);
+              else classes.add(name);
+            } else if (flag) classes.add(name);
+            else classes.delete(name);
+          },
+          add(name) {
+            classes.add(name);
+          },
+          contains(name) {
+            return classes.has(name);
+          },
+        },
+        replaceChildren(...nodes) {
+          children.length = 0;
+          children.push(...nodes);
+        },
+        append(...nodes) {
+          children.push(...nodes);
+        },
+        get children() {
+          return children;
+        },
+        setAttribute(k, v) {
+          attrs.set(k, v);
+        },
+        getAttribute(k) {
+          return attrs.get(k);
+        },
       });
+    }
     return fields.get(id);
   }
+  const presetButtons = [
+    {
+      dataset: {
+        protocol: "chat",
+        mode: "fim",
+        base: "https://api.deepseek.com/beta",
+        model: "deepseek-flash",
+        list: "/models",
+      },
+    },
+    {
+      dataset: {
+        protocol: "ollama",
+      },
+    },
+  ];
+  field("starters").querySelectorAll = () => presetButtons;
   const context = {
     URL,
+    Event: class {},
+    Option: class {
+      constructor(t, v) {
+        this.text = t;
+        this.value = v;
+      }
+    },
     acquireVsCodeApi: () => ({ postMessage: (m) => messages.push(m) }),
-    document: { getElementById: field, querySelectorAll: () => [] },
+    document: {
+      body: { classList: { toggle() {} } },
+      getElementById: field,
+      querySelectorAll: () => [],
+      createElement: (tag) => {
+        const node = {
+          tag,
+          textContent: "",
+          className: "",
+          children: [],
+          append(...items) {
+            this.children.push(...items);
+          },
+          setAttribute() {},
+        };
+        return node;
+      },
+    },
     window: {
       addEventListener(type, fn) {
         if (type === "message") this.message = fn;
@@ -40,7 +148,13 @@ function panel() {
     setTimeout,
   };
   runInNewContext(
-    ["panelStats.js", "panel.js"]
+    [
+      "panelCore.js",
+      "panelStats.js",
+      "panelConnection.js",
+      "panelSettings.js",
+      "panel.js",
+    ]
       .map((file) => readFileSync(require.resolve("../media/" + file), "utf8"))
       .join("\n"),
     context,
@@ -49,8 +163,9 @@ function panel() {
   field("model").value = "demo";
   field("auth").value = "Bearer";
   field("protocol").value = "chat";
-  return { field, messages, context };
+  return { field, messages, context, presetButtons };
 }
+
 for (const action of ["models", "save"]) {
   test("new connection forwards API key for " + action, () => {
     const { field, messages } = panel();
@@ -71,6 +186,7 @@ for (const action of ["models", "save"]) {
     );
   });
 }
+
 test("unconfirmed key changes cannot trigger an automatic model request", async () => {
   const { field, messages } = panel();
   field("key").value = "dummy";
@@ -85,6 +201,7 @@ test("unconfirmed key changes cannot trigger an automatic model request", async 
   field("modelsPath").onchange();
   assert.match(field("hint").textContent, /先保存确认/);
 });
+
 test("same origin edits are neutral, cross origin changes warn", () => {
   const { field, context } = panel();
   runInNewContext(
@@ -131,44 +248,38 @@ test("inline confirmation is text-only, cancellable and bound to the current for
   assert.equal(field("addressCheck").hidden, true);
 });
 
-test("setup preview changes no connection and cannot overwrite a custom draft", () => {
-  const { field, messages, context } = panel();
+test("presets protect custom drafts; local Ollama discovers loopback only and remote presets never auto-send", () => {
+  const { field, messages, context, presetButtons } = panel();
   field("key").value = "private";
   runInNewContext("dirty = true", context);
-  for (const name of ["quickFast", "quickSmart", "quickLocal"]) {
-    field(name).onclick();
-    assert.equal(field("base").value, "https://example.com/v1");
-    field("applyGoal").onclick();
-    assert.equal(field("model").value, "demo");
-    assert.equal(field("key").value, "private");
-    assert.equal(field("base").value, "https://example.com/v1");
-  }
-  field("switchChat").onclick();
+  presetButtons[0].onclick();
   assert.equal(field("base").value, "https://example.com/v1");
-  assert(!messages.some((m) => m.type === "save" || m.type === "models"));
-});
-test("local setup discovers only loopback models; smart and fast do not auto-send", () => {
-  for (const goal of ["quickFast", "quickSmart", "quickLocal"]) {
-    const { field, messages, context } = panel();
-    field("model").value = field("base").value = "";
-    context.Event = class {};
-    field("protocol").dispatchEvent = () => {};
-    field("mode").dispatchEvent = () => {};
-    field(goal).onclick();
-    field("applyGoal").onclick();
-    const requests = messages.filter((m) => m.type === "models");
-    if (goal === "quickLocal") {
-      assert.equal(requests.length, 1);
-      assert.equal(requests[0].data.base, "http://127.0.0.1:11434");
-      assert.equal(requests[0].data.key, "");
-      assert.equal(requests[0].data.protocol, "ollama");
-    } else {
-      assert.equal(requests.length, 0);
-      assert.equal(field("fast").checked, goal === "quickFast");
-      assert.equal(field("mode").value, goal === "quickFast" ? "fim" : "chat");
-      assert.equal(field("model").value, "deepseek-flash");
-    }
-  }
+  assert.equal(field("key").value, "private");
+  assert(!messages.some((m) => m.type === "models"));
+
+  // Fresh form: DeepSeek preset fills endpoint & model without sending network request.
+  const fresh = panel();
+  fresh.field("base").value = "";
+  fresh.field("model").value = "";
+  fresh.presetButtons[0].onclick();
+  assert.equal(fresh.field("base").value, "https://api.deepseek.com/beta");
+  assert.equal(fresh.field("model").value, "deepseek-flash");
+  assert.equal(fresh.field("mode").value, "fim");
+  assert.equal(
+    fresh.messages.filter((m) => m.type === "models").length,
+    0,
+  );
+
+  // Fresh form: Local Ollama preset discovers loopback models only.
+  const local = panel();
+  local.field("base").value = "";
+  local.field("model").value = "";
+  local.presetButtons[1].onclick();
+  const reqs = local.messages.filter((m) => m.type === "models");
+  assert.equal(reqs.length, 1);
+  assert.equal(reqs[0].data.base, "http://127.0.0.1:11434");
+  assert.equal(reqs[0].data.protocol, "ollama");
+  assert.equal(reqs[0].data.key, "");
 });
 
 test("workspace authorization is managed outside the global preferences form", () => {
@@ -176,4 +287,132 @@ test("workspace authorization is managed outside the global preferences form", (
   field("projectSymbols").onclick();
   assert.equal(messages.at(-1).type, "projectSymbols");
   assert.equal(messages.at(-1).data, undefined);
+});
+
+test("1.7.0 style switch, custom banner, reset preview, ready banner, empty metrics and multi-root sync", () => {
+  const { field, messages, context } = panel();
+  context.window.message({
+    data: {
+      type: "init",
+      active: "p1",
+      paused: false,
+      failure: "",
+      profiles: [
+        {
+          id: "p1",
+          name: "DeepSeek",
+          model: "deepseek-flash",
+          protocol: "chat",
+          mode: "fim",
+          auth: "Bearer",
+          base: "https://api.deepseek.com/beta",
+          hasKey: true,
+          stats: {
+            ok: 0,
+            count: 0,
+            avg: null,
+            first: null,
+            p95: null,
+            series: [],
+            usage: { calls: 0, ready: 1, accepted: 1, chars: 12, p50: null, p95: null },
+            today: { calls: 0, ready: 1, accepted: 1, chars: 12 },
+          },
+        },
+      ],
+      prefs: {
+        completionStyle: "smart",
+        autoNext: true,
+        maxLines: 2,
+        maxTokens: 96,
+        delay: 150,
+        timeout: 30,
+        excludedLanguages: ["plaintext", "log"],
+      },
+      overrides: [{ key: "maxLines", value: 2, preset: 4, scope: "user", constrains: true }],
+      project: {
+        trusted: true,
+        globalEnabled: false,
+        activeFolder: {
+          id: "f1",
+          name: "proj-a",
+          decision: true,
+          effective: true,
+          source: "project",
+        },
+        folders: [
+          { id: "f1", name: "proj-a", decision: true, effective: true, source: "project" },
+          { id: "f2", name: "proj-b", decision: undefined, effective: false, source: "off" },
+        ],
+      },
+    },
+  });
+
+  // Insufficient samples show 暂无数据 for latency & acceptance rate.
+  assert.equal(field("statusLatency").textContent, "暂无数据");
+  assert.equal(field("todayRate").textContent, "暂无数据");
+  assert.equal(field("todayAccepted").textContent, "1");
+  assert.equal(field("customBanner").hidden, false);
+  assert.match(field("customSummary").textContent, /部分参数已自定义/);
+  assert.equal(field("projectFolderName").textContent, "proj-a");
+  assert.match(field("projectAuthSource").textContent, /仅此项目授权/);
+
+  // Switching style sends ONLY completionStyle, never rewrites maxLines.
+  field("styleFull").onclick();
+  assert.deepEqual({ ...messages.at(-1).data }, { completionStyle: "full" });
+
+  // Advanced save only sends modified fields.
+  field("crossFile").checked = true;
+  field("crossFile").onchange();
+  field("advancedForm").onsubmit({ preventDefault() {} });
+  assert.deepEqual({ ...messages.at(-1).data }, { crossFile: true });
+
+  // Reset preview -> confirm sends token.
+  field("resetDefaultsBtn").onclick();
+  assert.equal(messages.at(-1).type, "resetPreview");
+  context.window.message({
+    data: {
+      type: "resetPreview",
+      token: "reset-tok-1",
+      preview: {
+        items: [{ key: "maxLines", value: 2, scope: "user" }],
+        preserved: ["connections", "excludedLanguages", "projectAuth", "privacy"],
+      },
+    },
+  });
+  assert.equal(field("resetPreviewBox").hidden, false);
+  assert.equal(field("resetPreviewList").children.length, 1);
+  field("confirmReset").onclick();
+  assert.equal(messages.at(-1).type, "resetDefaults");
+  assert.equal(messages.at(-1).token, "reset-tok-1");
+
+  // Multi-root update switches displayed folder to unauthorized proj-b.
+  context.window.message({
+    data: {
+      type: "update",
+      active: "p1",
+      profiles: [],
+      project: {
+        trusted: true,
+        globalEnabled: false,
+        activeFolder: {
+          id: "f2",
+          name: "proj-b",
+          decision: undefined,
+          effective: false,
+          source: "off",
+        },
+        folders: [
+          { id: "f1", name: "proj-a", decision: true, effective: true, source: "project" },
+          { id: "f2", name: "proj-b", decision: undefined, effective: false, source: "off" },
+        ],
+      },
+    },
+  });
+  assert.equal(field("projectFolderName").textContent, "proj-b");
+  assert.equal(field("projectEnable").hidden, false);
+  assert.equal(field("projectRevoke").hidden, true);
+
+  // Connected event shows first-run ready guidance.
+  context.window.message({ data: { type: "connected", id: "p1", model: "deepseek-flash" } });
+  assert.equal(field("readyBanner").hidden, false);
 });

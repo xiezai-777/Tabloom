@@ -9,150 +9,349 @@
 </head>
 <body>
 <main>
-<aside>
+<header class="topbar">
+<div class="brand">
 <h1><i data-i="mark"></i>Tabloom</h1>
-<nav aria-label="{{配置页面}}">
-<button id="connectionsTab" aria-pressed="true" aria-controls="connections"><i data-i="plug"></i>{{模型连接}}</button>
-<button id="prefsTab" aria-pressed="false" aria-controls="preferences"><i data-i="prefs"></i>{{补全偏好}}</button>
-<button id="smartTab" aria-pressed="false" aria-controls="smart"><i data-i="spark"></i>{{智能补全}}</button>
-</nav>
-
-<section class="library">
-<div id="starters" hidden>
-<h2>{{快速配置}}</h2>
-<button data-protocol="chat" data-mode="fim" data-base="https://api.deepseek.com/beta" data-model="deepseek-flash" data-list="/models"><i data-i="responses"></i><span>DeepSeek FIM<small>deepseek-flash</small></span></button>
-<button data-protocol="chat" data-mode="fim" data-base="https://api.mistral.ai/v1/fim" data-model="codestral-latest" data-list="/v1/models"><i data-i="responses"></i><span>Codestral<small>codestral-latest</small></span></button>
-<button data-protocol="chat" data-mode="fim" data-base="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen3-Coder-30B-A3B-Instruct" data-list="/v1/models"><i data-i="responses"></i><span>{{硅基流动}}<small>Qwen-Coder</small></span></button>
-<button data-protocol="chat"><i data-i="chat"></i><span>{{OpenAI 兼容}}<small>Chat Completions</small></span></button>
-<button data-protocol="messages"><i data-i="messages"></i><span>Anthropic<small>Messages</small></span></button>
-<button data-protocol="ollama"><i data-i="ollama"></i><span>{{本地 Ollama}}<small>127.0.0.1:11434</small></span></button>
+<span id="host" class="caption" hidden></span>
 </div>
-<div id="savedHeading" class="row"><h2>{{我的连接}} <span id="count"></span></h2><button id="add"><i data-i="plus"></i>{{新建}}</button></div>
-<div id="profiles" aria-label="{{已保存的连接}}"></div>
+</header>
+
+<section id="readyBanner" class="banner" role="status" hidden>
+<div class="row">
+<span><strong>{{连接已就绪}}</strong> · {{回到编辑器开始输入，按 Tab 接受灰字}}</span>
+<button type="button" id="dismissReady" class="link">{{知道了}}</button>
+</div>
 </section>
-</aside>
-<div class="content">
-<div id="connections">
-<section class="editor">
-<div class="row heading"><h2 id="title">{{新建连接}}</h2><span id="current"></span><button id="remove" class="danger" aria-label="{{删除连接}}" title="{{删除连接}}"><i data-i="trash"></i></button></div>
-<p id="host" hidden></p>
-<section id="goals" hidden>
-<div class="buttons"><button id="quickFast">{{极速补全}}</button><button id="quickSmart">{{智能补全}}</button><button id="quickLocal">{{本地补全}}</button><button id="manual">{{手动配置}}</button></div>
-<p class="caption" id="plan" role="status">{{选择场景预览连接参数，或手动填写。}}</p>
-<div class="buttons"><button id="applyGoal" hidden>{{使用此配置}}</button><button id="switchChat" hidden>{{改用 Chat}}</button></div>
-</section>
+
+<section id="statusCard" class="section">
+<div class="row statusBar">
+<div class="statusMain">
+<span id="statusDot" class="statusDot idle" aria-hidden="true"></span>
+<div class="statusText">
+<div class="statusLine">
+<strong id="statusModel">{{尚未配置供应商}}</strong>
+<span id="statusBadge" class="badge">{{未配置}}</span>
+</div>
+<small id="statusMeta"><span id="statusConn">{{选择服务商即可开始}}</span> · {{延迟}} <span id="statusLatency">{{暂无数据}}</span></small>
+</div>
+</div>
+<div class="buttons">
+<button type="button" id="pauseToggle" hidden>{{暂停}}</button>
+<button type="button" id="toggleConn">{{供应商配置}}</button>
+</div>
+</div>
+
+<div id="statusError" class="errorBar" hidden>
+<p id="statusErrorText" class="error"></p>
+<div class="buttons">
+<button type="button" id="repairConn" class="primary">{{修复连接}}</button>
+<button type="button" id="retryTest">{{重试}}</button>
+</div>
+</div>
+
+<div id="connectionPanel" class="subpanel">
+<div class="row connHead">
+<div class="row">
+<h3 id="title">{{供应商配置}}</h3>
+<span id="current"></span>
+</div>
+<div class="buttons">
+<button type="button" id="add"><i data-i="plus"></i>{{新建供应商配置}}</button>
+<button type="button" id="remove" class="danger" aria-label="{{删除供应商配置}}" title="{{删除供应商配置}}" hidden><i data-i="trash"></i></button>
+</div>
+</div>
+
+<div id="savedBar" hidden>
+<small>{{已保存的供应商}} <span id="count"></span></small>
+<div id="profiles" class="pills" aria-label="{{已保存的供应商}}"></div>
+</div>
+
+<div id="starters">
+<small>{{服务商预设}}</small>
+<div class="presetGrid">
+<button type="button" data-protocol="chat" data-mode="fim" data-base="https://api.deepseek.com/beta" data-model="deepseek-flash" data-list="/models"><i data-i="responses"></i><span>DeepSeek FIM<small>deepseek-flash</small></span></button>
+<button type="button" data-protocol="chat" data-mode="fim" data-base="https://api.mistral.ai/v1/fim" data-model="codestral-latest" data-list="/v1/models"><i data-i="responses"></i><span>Codestral<small>codestral-latest</small></span></button>
+<button type="button" data-protocol="chat" data-mode="fim" data-base="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen3-Coder-30B-A3B-Instruct" data-list="/v1/models"><i data-i="responses"></i><span>{{硅基流动}}<small>Qwen-Coder</small></span></button>
+<button type="button" data-protocol="chat"><i data-i="chat"></i><span>{{OpenAI 兼容}}<small>Chat Completions</small></span></button>
+<button type="button" data-protocol="messages"><i data-i="messages"></i><span>Anthropic<small>Messages</small></span></button>
+<button type="button" data-protocol="ollama"><i data-i="ollama"></i><span>{{本地 Ollama}}<small>127.0.0.1:11434</small></span></button>
+</div>
+</div>
+
 <form id="connection" autocomplete="off">
-<label>{{名称}}<input id="name" placeholder="{{日常开发}}" maxlength="60"></label>
-<label>{{协议}}<span class="select"><select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat" selected>{{OpenAI 兼容}}</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select><i data-i="down"></i></span></label>
+<div class="pair">
+<label id="nameLabel">{{名称}}<input id="name" placeholder="{{日常开发}}" maxlength="60"></label>
+<label id="protocolLabel">{{协议}}<span class="select"><select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat" selected>{{OpenAI 兼容}}</option><option value="messages">Anthropic Messages</option><option value="ollama">Ollama</option></select><i data-i="down"></i></span></label>
+</div>
+<div class="pair">
 <label id="modeBox">{{模式}}<span class="select"><select id="mode"><option value="fim">FIM</option><option value="chat">Chat</option></select><i data-i="down"></i></span></label>
+<label id="authLabel">{{认证方式}}<span class="select"><select id="auth"><option>Bearer</option><option>x-api-key</option><option value="无认证">{{无认证}}</option></select><i data-i="down"></i></span></label>
+</div>
 <label>{{地址}}<span class="field"><input id="base" required type="url" spellcheck="false" placeholder="https://example.com/v1"></span></label>
-<label>{{认证方式}}<span class="select"><select id="auth"><option>Bearer</option><option>x-api-key</option><option value="无认证">{{无认证}}</option></select><i data-i="down"></i></span></label>
-<label id="secret"><span class="keyLabel"><i data-i="key"></i>Key</span><input id="key" type="password" autocomplete="off" placeholder="{{输入 Key}}"></label>
+<label id="secret"><span class="keyLabel"><i data-i="key"></i>API Key</span><input id="key" type="password" autocomplete="off" placeholder="{{输入 Key}}"></label>
 <div class="modelField">
 <div class="row modelhead"><label for="model">{{模型}}<small id="modelCount"></small></label><button type="button" id="fetch"><i data-i="refresh"></i>{{刷新}}</button></div>
 <div class="picker field"><input id="model" required spellcheck="false" placeholder="{{搜索或输入模型 ID}}" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false"><i data-i="down"></i><div id="results" role="listbox" hidden></div></div>
 <p id="hint" role="status"></p>
 </div>
-<details class="advanced"><summary><i data-i="right"></i>{{高级选项}}</summary>
+<details id="connAdvanced" class="twistie"><summary><i data-i="right"></i>{{连接高级选项}}</summary>
+<div class="twistieBody">
 <div class="fastSetup">
-<label class="option"><span>{{低延迟补全}}<small>{{自动补全只生成一行，手动和注释补全用主模型}}</small></span><input id="fast" type="checkbox" role="switch"></label>
-<label id="fastField" hidden>{{快速模型}}<input id="fastModel" maxlength="512" list="modelChoices" placeholder="{{同一连接下的模型 ID，留空使用主模型}}" spellcheck="false"></label>
+<label class="settingCheck"><input id="fast" type="checkbox"><span><strong>{{低延迟补全}}</strong><small>{{自动单行用快速模型，手动与注释用主模型}}</small></span></label>
+<label id="fastField" hidden>{{快速模型}}<input id="fastModel" maxlength="512" list="modelChoices" placeholder="{{留空使用主模型}}" spellcheck="false"></label>
 <datalist id="modelChoices"></datalist>
 </div>
-<label class="check"><input id="exact" type="checkbox">{{使用完整地址}}</label>
+<label class="settingCheck"><input id="exact" type="checkbox"><span>{{使用完整地址}}</span></label>
 <label>{{模型列表路径}}<input id="modelsPath" placeholder="{{默认自动识别}}"></label>
-<label id="compatBox" title="{{Responses 省略 store，Chat 使用 max_tokens}}" class="check"><input id="compat" type="checkbox">{{兼容模式}}</label>
+<label id="compatBox" title="{{Responses 省略 store，Chat 使用 max_tokens}}" class="settingCheck"><input id="compat" type="checkbox"><span>{{兼容模式}}</span></label>
 <label id="fimBox">{{FIM 格式}}<span class="select"><select id="fim"><option value="standard">Completions · prompt / suffix</option><option value="prefix">Chat Completions · prefix / suffix</option></select><i data-i="down"></i></span></label>
+<div class="row"><button type="button" class="link" data-doc="protocols">{{协议与路由说明}}</button></div>
+</div>
 </details>
 <div id="addressCheck" hidden>
 <p id="addressDetail" role="status"></p>
 <div class="buttons"><button type="button" class="primary" id="approveAddress"></button><button type="button" id="cancelAddress">{{取消}}</button></div>
 </div>
-<div id="connectionActions" class="buttons"><button class="primary" type="submit">{{保存并启用}}</button><button type="button" id="test" title="{{调用模型，可能计费}}"><i data-i="pulse"></i>{{测试连接}}</button>
-<button type="button" id="use">{{切换连接}}</button></div>
+<div id="connectionActions" class="buttons">
+<button class="primary" type="submit">{{保存并启用}}</button>
+<button type="button" id="test" title="{{调用模型，可能计费}}"><i data-i="pulse"></i>{{测试连接}}</button>
+<button type="button" id="use">{{切换供应商}}</button>
+</div>
 </form>
+</div>
 </section>
-<section class="metrics">
-<div class="row"><h2>{{响应表现}}</h2><span id="subject"></span><small>{{本次会话}}</small></div>
+
+<section id="completionCard" class="section">
+<h2>{{代码补全}}</h2>
+<div class="styleGroup" role="radiogroup" aria-label="{{补全风格}}">
+<button type="button" id="styleFast" class="styleCard" data-style="fast" role="radio" aria-checked="false">
+<strong>{{极速}}</strong>
+<small>{{尽快给出接下来几个词或一行代码}}</small>
+</button>
+<button type="button" id="styleSmart" class="styleCard" data-style="smart" role="radio" aria-checked="true">
+<div class="row"><strong>{{智能}}</strong><em>{{推荐}}</em></div>
+<small>{{跟随输入节奏，在合适的位置补完整段}}</small>
+</button>
+<button type="button" id="styleFull" class="styleCard" data-style="full" role="radio" aria-checked="false">
+<strong>{{完整}}</strong>
+<small>{{更倾向补完函数或代码块，可能稍慢}}</small>
+</button>
+</div>
+<div id="customBanner" class="customBar" hidden>
+<span id="customSummary">{{部分参数已自定义}}</span>
+<div class="buttons">
+<button type="button" id="viewCustom" class="link">{{查看}}</button>
+<button type="button" id="openReset" class="link">{{恢复智能默认}}</button>
+</div>
+</div>
+<label class="settingCheck" title="{{编辑停顿或应用建议后额外预测一次，可能产生费用。每处需按 Tab 确认，关闭后仍可使用普通补全。}}">
+<input type="checkbox" id="autoNext">
+<span><strong>{{下一处编辑预测}}</strong> <em>{{额外请求}}</em><small>{{停顿后预测下一处改动，可能计费}}</small></span>
+</label>
+</section>
+
+<section id="projectCard" class="section">
+<div class="row projectBar">
+<div class="projectInfo">
+<h2>{{项目上下文}}</h2>
+<div class="projectLine">
+<strong id="projectFolderName">{{未打开本地项目}}</strong>
+<span id="projectAuthSource" class="caption">{{未开启}}</span>
+</div>
+</div>
+<div class="buttons">
+<span id="projectActions" class="buttons" hidden>
+<button type="button" id="projectEnable" class="primary">{{开启}}</button>
+<button type="button" id="projectRevoke">{{撤销}}</button>
+<button type="button" id="projectInherit" class="link">{{跟随全局}}</button>
+</span>
+<button type="button" id="projectSymbols">{{管理}}</button>
+</div>
+</div>
+<div id="projectFolders" class="folderList" hidden></div>
+<small class="quietNote" title="{{项目符号会读取本地相关源文件（含未打开文件）并发送可见声明签名；与已打开文件片段分开管理，开启其一不会自动开启另一项。}}">{{读取本项目相关声明签名，与已打开文件片段独立}}</small>
+</section>
+
+<section id="statsCard" class="section">
+<div class="row">
+<h2>{{使用统计}}</h2>
+<span id="subject" class="caption"></span>
+</div>
+<div class="todayGrid">
+<div><small>{{今日采纳}}</small><strong id="todayAccepted">0</strong></div>
+<div><small>{{采纳率}}</small><strong id="todayRate">{{暂无数据}}</strong></div>
+<div><small>{{节省输入}}</small><strong id="todayChars">0 {{字}}</strong></div>
+</div>
+<details id="statsDetails" class="twistie">
+<summary><i data-i="right"></i>{{历史图表与统计}}</summary>
+<div class="metrics twistieBody">
 <div class="performance">
 <canvas width="600" height="152" id="chart" aria-label="{{最近非空响应耗时趋势}}"></canvas>
-<p id="empty">{{暂无趋势}}</p>
-<div id="stats"></div></div>
+<p id="empty">{{暂无数据}}</p>
+<div id="stats"></div>
+</div>
 <p id="usage" class="caption"></p>
-<div id="history" hidden><h2>{{最近七天 · 本机}}</h2><div class="caption" id="breakdown"></div></div><p id="lastFailure" class="error" hidden></p>
-<div class="row speedRow"><button type="button" id="speed">{{模型测速}}</button><small id="speedTarget"></small></div>
+<p id="lastFailure" class="error" hidden></p>
+<div class="row speedRow">
+<button type="button" id="speed">{{模型测速}}</button>
+<small id="speedTarget"></small>
+</div>
 <div id="speedReport" role="status"></div>
-</section>
+<label class="settingCheck">
+<input id="usageHistory" type="checkbox">
+<span><strong>{{本机七天统计}}</strong><small>{{仅保存匿名汇总，关闭后清除}}</small></span>
+</label>
+<div class="row">
+<button type="button" id="clearHistory">{{清空历史}}</button>
+<button type="button" class="link" data-doc="metrics">{{统计口径}}</button>
 </div>
-<section id="preferences" hidden>
-<form id="prefs">
-<h2 class="pageTitle">{{补全偏好}}</h2>
-<div class="prefgrid">
-<section class="settings"><h2>{{生成参数}}</h2><div class="pair">
-<label>{{触发延迟 (ms)}}<input type="number" min="0" max="3000" id="delay" required></label>
-<label>{{补全行数上限}}<input type="number" min="1" max="20" id="maxLines" required></label>
-<label>{{输出 Token 上限}}<input type="number" min="16" max="8192" id="maxTokens" required></label>
-<label>{{请求超时 (秒)}}<input type="number" min="1" max="120" id="timeout" required></label>
-<label>{{光标前字符数}}<input type="number" min="100" max="4000" id="prefix" required></label>
-<label>{{光标后字符数}}<input type="number" min="0" max="1000" id="suffix" required></label>
+<div id="history" hidden>
+<h3>{{最近七天 · 本机}}</h3>
+<div class="caption" id="breakdown"></div>
 </div>
+</div>
+</details>
 </section>
-<section class="behavior"><h2>{{补全行为}}</h2>
-<label class="option" title="{{停止输入后自动显示行内建议。}}"><span>{{自动补全}}</span><input type="checkbox" role="switch" id="auto"></label>
-<label class="option" title="{{达到行数上限后提前停止读取。}}"><span>{{流式接收}}</span><input type="checkbox" role="switch" id="stream"></label>
-<label class="option" title="{{附加同工作区内最多两个已打开的同语言文件片段，共 1600 字符。原生 FIM 除外。}}"><span>{{跨文件上下文}}<small>{{发送最多 2 个文件的片段}}</small></span><input type="checkbox" role="switch" id="crossFile"></label>
-<label class="option" title="{{读取同一工作区文件夹中相关的本地源文件（包括未打开的文件），将公开或可见的声明签名发送给当前 FIM 模型。}}"><span>{{FIM 项目符号（全局）}}<small>{{项目设置优先于全局设置}}</small></span><input type="checkbox" role="switch" id="symbolContext"></label>
-<button type="button" id="projectSymbols">{{管理项目授权}}</button>
-<label class="option" title="{{根据本机接受率调整建议长度，只保存计数。}}"><span>{{自适应学习}}</span><input type="checkbox" role="switch" id="adaptive"></label>
-<label class="option" title="{{编辑停顿 1.6 秒或应用建议后，额外预测一次，可能计费。每处都需手动确认。}}"><span>{{预测下一处编辑}} <em>{{额外调用}}</em></span><input type="checkbox" role="switch" id="autoNext"></label>
-</section>
-<label class="option"><span>{{本机七天统计}}<small>{{仅保存匿名汇总。关闭并保存后清空。}}</small></span><input id="usageHistory" type="checkbox" role="switch"></label>
-<button type="button" id="clearHistory">{{立即清空历史}}</button>
-<section class="conflicts">
-<h2>{{补全冲突管理}}</h2>
-<label class="option"><span>{{联动 Copilot}} <em id="copilotStatus"></em><small>{{Tabloom 自动补全时关闭 Copilot 行内与下一处编辑建议，暂停后恢复。作用于用户设置，保留聊天。}}</small></span>
-<input id="copilotLink" type="checkbox" role="switch" disabled></label>
-<p id="otherProviders" hidden></p>
-</section></div>
-<div class="buttons"><button type="submit">{{保存}}</button><button type="button" id="forget"><i data-i="refresh"></i>{{重置学习记录}}</button></div>
-</form>
-</section>
-<section id="smart" hidden>
-<form id="smartForm">
-<h2 class="pageTitle">{{智能补全}}</h2>
-<div class="prefgrid">
-<section class="behavior"><h2>{{触发与上下文}}</h2>
-<label class="option" title="{{跳过单词中间、连续空行和部分已结束的语句。}}"><span>{{智能触发}}</span><input type="checkbox" role="switch" id="smartTrigger"></label>
-<label class="option" title="{{输入与建议一致时复用剩余部分，减少重复请求。}}"><span>{{增量补全}}</span><input type="checkbox" role="switch" id="incremental"></label>
-<label class="option"><span>{{补全注释文本}}<small>{{仅补当前行}}</small></span><input type="checkbox" role="switch" id="completeComments"></label>
-<label class="option" title="{{在单独一行写下中文或英文注释，换行后生成实现。}}"><span>{{注释生成代码}}<small>{{注释后换行}}</small></span><input type="checkbox" role="switch" id="commentCode"></label>
-<label class="option" title="{{本机分析缩进、括号、引号、分号和命名，只附加风格特征。}}"><span>{{识别项目风格}}</span><input type="checkbox" role="switch" id="style"></label>
-<label class="option" title="{{附加附近最多 3 条错误或警告，内容可能包含代码和路径。}}"><span>{{错误感知}}<small>{{发送最多 3 条诊断}}</small></span><input type="checkbox" role="switch" id="diagnostics"></label>
-<label class="option" title="{{空闲 450 ms 后提前请求下一段代码，每次最多多发 1 个请求。}}"><span>{{智能预补全}} <em>{{额外调用}}</em></span><input type="checkbox" role="switch" id="prefetch"></label></section>
-<section class="settings">
-<h2>{{生成策略}}</h2>
-<div class="pair"><label>{{手动候选数}}<span class="select"><select id="candidates"><option value="1">{{1 条}}</option><option value="2">{{2 条}}</option><option value="3">{{3 条}}</option></select><i data-i="down"></i></span></label>
-<label>{{注释生成行数}}<input id="commentLines" type="number" min="1" max="80" required></label><label>{{注释与编辑 Token 上限}}<input type="number" min="16" max="8192" id="commentTokens" required></label></div>
-<label class="option"><span>{{保留代码块结尾}}<small>{{默认严格限行，可能截断长函数。开启后最多多读 4 行，不补造括号。}}</small></span><input type="checkbox" role="switch" id="finishBlock"></label>
-<p id="extra" hidden class="caption">{{Chat 每增加一条候选，额外请求一次。FIM 仅请求一次。}}</p>
-<div class="row promptTitle"><label for="systemPrompt" title="{{用于常规补全，原生 FIM 和下一处编辑除外}}">{{系统提示词}}</label><button type="button" id="restore" class="link">{{恢复默认}}</button></div>
-<textarea rows="6" id="systemPrompt" maxlength="4000" spellcheck="false" placeholder="{{留空使用默认值}}"></textarea>
-<div class="row"><button type="button" class="link" id="example">{{Java 示例}}</button><small id="counter"></small></div>
 
-<details class="shortcuts"><summary><i data-i="right"></i>{{快捷键}}</summary>
-<div class="row">{{接受下一个词}}<kbd id="wordKey">Ctrl + →</kbd></div>
-<div class="row">{{接受下一行}}<kbd id="lineKey">Ctrl + Alt + →</kbd></div>
-<div class="row">{{上一条 / 下一条}}<kbd id="cycleKey">Alt + [ / ]</kbd></div></details>
-</section>
+<details id="advancedSection" class="section twistie advancedRoot">
+<summary><i data-i="right"></i><h2>{{高级设置}}</h2></summary>
+<form id="advancedForm" class="advForm twistieBody">
+
+<div class="advGroup">
+<div class="row"><h3>{{输出上限与截断}}</h3><button type="button" class="link" data-doc="truncation">{{文档}}</button></div>
+<div class="pair">
+<label class="settingField" data-key="maxLines"><span>{{补全行数上限}} <span class="customTag" hidden>{{已自定义}}</span></span><input type="number" min="1" max="20" id="maxLines"></label>
+<label class="settingField" data-key="maxTokens"><span>{{输出 Token 上限}} <span class="customTag" hidden>{{已自定义}}</span></span><input type="number" min="16" max="8192" id="maxTokens"></label>
 </div>
-<div class="buttons"><button type="submit">{{保存}}</button></div>
-</form></section>
+<label class="settingCheck" data-key="finishBlock">
+<input type="checkbox" id="finishBlock">
+<span><strong>{{语法边界收尾}}</strong> <span class="customTag" hidden>{{已自定义}}</span><small>{{尽量保留闭合行，遵守显式行数上限}}</small></span>
+</label>
+</div>
+
+<div class="advGroup">
+<h3>{{触发与成本}}</h3>
+<div class="pair">
+<label class="settingField" data-key="delay"><span>{{触发延迟 (ms)}} <span class="customTag" hidden>{{已自定义}}</span></span><input type="number" min="0" max="3000" id="delay"></label>
+<label class="settingField" data-key="timeout"><span>{{请求超时 (秒)}} <span class="customTag" hidden>{{已自定义}}</span></span><input type="number" min="1" max="120" id="timeout"></label>
+</div>
+<label class="settingCheck" data-key="prefetch">
+<input type="checkbox" id="prefetch">
+<span><strong>{{智能预取}}</strong> <em>{{额外调用}}</em> <span class="customTag" hidden>{{已自定义}}</span><small>{{空闲后预取下一段，低命中自动暂停}}</small></span>
+</label>
+<label class="settingField" data-key="candidates"><span>{{手动候选数}} <span class="customTag" hidden>{{已自定义}}</span></span>
+<span class="select"><select id="candidates"><option value="1">{{1 条}}</option><option value="2">{{2 条}}</option><option value="3">{{3 条}}</option></select><i data-i="down"></i></span>
+</label>
+<p id="extra" hidden class="caption">{{Chat 每增加一条候选，额外请求一次。FIM 仅请求一次。}}</p>
+</div>
+
+<div class="advGroup">
+<h3>{{排除规则}}</h3>
+<label class="settingField">{{排除的语言 ID（逗号分隔）}}<input id="excludedLanguages" spellcheck="false" placeholder="plaintext, log"></label>
+</div>
+
+<div class="advGroup">
+<h3>{{跨文件与上下文}}</h3>
+<label class="settingCheck">
+<input type="checkbox" id="crossFile">
+<span><strong>{{跨文件片段（已打开文件）}}</strong><small>{{同工作区最多 2 个同语言文件，原生 FIM 除外}}</small></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="symbolContext">
+<span><strong>{{FIM 项目符号（全局）}}</strong><small>{{项目授权优先于全局设置}}</small></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="diagnostics">
+<span><strong>{{错误感知}}</strong><small>{{附加附近最多 3 条诊断}}</small></span>
+</label>
+<div class="row">
+<label class="settingCheck grow">
+<input type="checkbox" id="style">
+<span><strong>{{识别项目风格}}</strong><small>{{本机分析缩进、引号与命名}}</small></span>
+</label>
+<button type="button" id="inspectStyle" class="link">{{查看}}</button>
+</div>
+</div>
+
+<div class="advGroup">
+<h3>{{注释与提示词}}</h3>
+<label class="settingCheck">
+<input type="checkbox" id="completeComments">
+<span><strong>{{补全注释文本}}</strong></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="commentCode">
+<span><strong>{{注释生成代码}}</strong></span>
+</label>
+<div class="row promptTitle">
+<label for="systemPrompt">{{系统提示词}}</label>
+<button type="button" id="restore" class="link">{{恢复默认}}</button>
+</div>
+<textarea rows="4" id="systemPrompt" maxlength="4000" spellcheck="false" placeholder="{{留空使用默认值}}"></textarea>
+<div class="row"><button type="button" class="link" id="example">{{Java 示例}}</button><small id="counter"></small></div>
+</div>
+
+<div class="advGroup">
+<h3>{{传输与视觉}}</h3>
+<label class="settingCheck">
+<input type="checkbox" id="auto">
+<span><strong>{{自动补全}}</strong></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="stream">
+<span><strong>{{流式接收}}</strong></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="legacyTokens">
+<span><strong>{{兼容旧 Chat 网关}}</strong><small>{{改用 max_tokens}}</small></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="visualEffects">
+<span><strong>{{视觉反馈}}</strong></span>
+</label>
+<label class="settingCheck">
+<input type="checkbox" id="adaptive">
+<span><strong>{{按语言自适应学习}}</strong></span>
+</label>
+</div>
+
+<div class="advGroup">
+<h3>{{补全冲突管理}}</h3>
+<label class="settingCheck">
+<input id="copilotLink" type="checkbox" disabled>
+<span><strong>{{联动 Copilot}}</strong> <em id="copilotStatus"></em><small>{{Tabloom 运行时暂停 Copilot 建议，保留聊天}}</small></span>
+</label>
+<p id="otherProviders" hidden></p>
+</div>
+
+<div id="resetPreviewBox" class="resetBox" hidden>
+<strong>{{确认恢复智能默认？}}</strong>
+<p id="resetPreviewIntro" class="caption"></p>
+<ul id="resetPreviewList"></ul>
+<p class="caption">{{保留：供应商配置、密钥、排除规则、项目授权及隐私选择。}}</p>
+<div class="buttons">
+<button type="button" id="confirmReset" class="primary">{{确认恢复}}</button>
+<button type="button" id="cancelReset">{{取消}}</button>
+</div>
+</div>
+
+<div class="buttons advActions">
+<button type="submit" id="saveAdvanced" class="primary">{{保存高级修改}}</button>
+<button type="button" id="resetDefaultsBtn">{{恢复智能默认}}</button>
+<button type="button" id="forget"><i data-i="refresh"></i>{{重置学习记录}}</button>
+<button type="button" id="openSettings" class="link">{{VS Code 设置}}</button>
+<button type="button" class="link" data-doc="top">{{高级文档}}</button>
+</div>
+</form>
+</details>
+
 <footer>
 <span>Tabloom {{VERSION}}</span>
 <span><kbd id="triggerKey">Ctrl+Alt+Space</kbd> {{触发补全}}</span>
 <span><kbd id="nextKey">Ctrl+Alt+N</kbd> {{下一处编辑}}</span>
+<span><kbd id="lineKey">Ctrl+Alt+→</kbd> {{接受下一行}}</span>
 </footer>
-</div>
+
 <div id="notice" role="status" hidden></div>
 </main>
 <script nonce="NONCE">/*SCRIPT*/</script>

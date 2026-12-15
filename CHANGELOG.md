@@ -1,3 +1,21 @@
+# Tabloom 1.7.0
+
+- 重构控制面板为「开箱即用」单页布局：首页仅保留运行状态、供应商配置、补全风格、下一处编辑预测和项目上下文五项决定，其余高级选项折叠至页面底部。首次连接成功后直接引导回到编辑器按 `Tab` 接受建议，连接失败提供直接修复入口。
+- 新增三种补全风格（极速、智能、完整）：切换风格不覆盖底层显式配置（完整保留显式 `false` 和 `0`），存在自定义限制时显示「部分参数已自定义」与查看入口；「恢复智能默认」先预览待清除项及作用范围，保留模型连接、密钥、排除规则、项目授权与隐私选择。
+- 下一处编辑预测新装默认开启并在开关旁明确提示额外请求费用，从旧版本升级保留原有行为。项目上下文面板支持多根工作区切换时实时同步当前文件夹授权状态与来源，并提供一键开启/撤销入口。
+- 命令面板默认精简为 5 个高频入口，保留全部既有命令 ID、注册逻辑与快捷键绑定。
+- 引入可独立开关的自适应防抖、上下文感知长度（成员调用收紧、函数头停顿适度扩展并按语法边界收尾）、延迟感知上下文预算与低命中率自动暂停预取；统计面板首页聚焦今日采纳、采纳率（样本不足显示「暂无数据」）与估算节省输入量。
+- 精简中英文 README 首屏结构并新增 DeepSeek 推荐搭配说明，将协议兼容、路由、缓存与截断细节移至 `docs/advanced.md`。
+
+## English
+
+- Redesigned the Control Panel into an out-of-the-box single-page layout with five home decisions (runtime status, model connection, completion style, next-edit prediction, and project context) and collapsible Advanced settings. Ready connections prompt users directly to return to the editor and press `Tab`, and connection failures surface a one-click repair flow.
+- Added three completion styles (`fast`, `smart`, `full`). Switching styles never overwrites explicit settings (preserving explicit `false` and `0`); customized caps display a **Some parameters are customized** notice with inspection links, and **Restore Smart defaults** previews every tuning key to clear while preserving connections, keys, exclusions, project authorizations, and privacy choices.
+- Next-edit prediction starts enabled on fresh installs with explicit extra-request cost disclosure while upgrades preserve prior behavior. The Project Context card syncs active folder authorization and source live across multi-root workspaces with direct enable/revoke controls.
+- Streamlined the Command Palette to 5 primary commands via `menus.commandPalette` while keeping all existing command IDs, registrations, and keybindings intact.
+- Added independently toggleable adaptive debounce, context-aware completion length (concise member access, expanded block headers with syntax-boundary closing), latency-aware context budgets, and low-hit-rate prefetch auto-pause. Home stats show today's accepted count, acceptance rate (**No data yet** until sufficient samples arrive), and estimated saved typing.
+- Reorganized the bilingual README with a 3-step start and DeepSeek recommended setup guidance, moving protocol, routing, caching, and truncation details into `docs/advanced.md`.
+
 # Tabloom 1.6.1
 
 - FIM 项目符号支持按工作区文件夹单独授权。可通过面板或命令面板管理。新增可延后或永久关闭的使用提示，默认仍不开启。

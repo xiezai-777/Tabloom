@@ -29,13 +29,23 @@ async function activate(context) {
       void history.clear(id);
       metrics.clear();
       usage.clear();
+      adaptive?.reset(id);
       panel.update("init");
     },
   });
   const { save, select, remove } = conn;
-  const { prefs, options, config, excluded } = require("./settings").settings(
-    v,
-    ws,
+  const {
+    prefs,
+    options,
+    config,
+    excluded,
+    overrides,
+    resetPreview,
+    resetDefaults,
+    migrateUpgrade,
+  } = require("./settings").settings(v, ws, globalState);
+  const adaptive = require("./adaptive").createAdaptive(
+    options().adaptiveControls,
   );
   const access = require("./symbolAccess").symbolAccess(
     v,
@@ -52,13 +62,14 @@ async function activate(context) {
     excluded,
   );
   subscriptions.push(access, symbols);
-  history.configure(config().get("usageHistory"));
+  history.configure(options().usageHistory);
   const memory = require("./cache").completionCache(
     v,
     subscriptions,
     conn,
     excluded,
     run,
+    adaptive,
   );
   const { forget, learning, acceptance } = require("./adapt").feedbackStore({
     commands,
@@ -71,7 +82,7 @@ async function activate(context) {
     v,
     globalState,
     () =>
-      !!conn.profile && !conn.paused && ws.isTrusted && config().get("auto"),
+      !!conn.profile && !conn.paused && ws.isTrusted && options().auto,
     () => panel?.update(),
   );
   const { visuals } = require("./visual");
@@ -124,13 +135,19 @@ async function activate(context) {
   register("projectSymbols", access.manage);
   panel = require("./panel").dashboard({
     projectSymbols: access.manage,
+    projectStatus: access.status,
+    setProjectAccess: access.setFolder,
     systemMotion,
     conflicts,
     requests,
     state: () => conn.state,
+    paused: () => conn.paused,
+    togglePause: () => conn.toggle(),
+    failure: () => ui.failure,
     stats: (p) => ({
       ...metrics.get(p),
       usage: usage.snapshot(p),
+      today: history.today(p) || usage.today(p),
       history: history.summary(p),
     }),
     clearHistory: () => history.clear(),
@@ -141,12 +158,28 @@ async function activate(context) {
         ? tr("远程工作区 · localhost 指向服务器")
         : "",
     options,
+    overrides: (p) => overrides(p),
+    resetPreview,
+    resetDefaults: async () => {
+      const cleared = await resetDefaults();
+      adaptive.reset();
+      await forget();
+      return cleared;
+    },
     prefs,
     forget,
     save,
     remove,
     select,
     test: (p) => actions.test(p),
+    openSettings: () =>
+      commands.executeCommand(
+        "workbench.action.openSettings",
+        "@ext:" + context.extension?.id,
+      ),
+    inspectStyle: () => commands.executeCommand("tabloom.inspectStyle"),
+    clearConnections: () => commands.executeCommand("tabloom.clear"),
+    quickSetup: () => commands.executeCommand("tabloom.setup"),
   });
   subscriptions.push(
     requests,
@@ -158,7 +191,9 @@ async function activate(context) {
     },
     ws.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("tabloom.usageHistory"))
-        history.configure(config().get("usageHistory"));
+        history.configure(options().usageHistory);
+      if (e.affectsConfiguration("tabloom.adaptiveControls"))
+        adaptive.setControls(options().adaptiveControls);
       const visual = e.affectsConfiguration("tabloom.visualEffects");
       if (visual || e.affectsConfiguration("workbench.reduceMotion")) {
         effects.configure();
@@ -185,6 +220,12 @@ async function activate(context) {
       if (e.affectsConfiguration("tabloom.auto")) conflicts.refresh();
     }),
   );
+  if (w.onDidChangeActiveTextEditor)
+    subscriptions.push(w.onDidChangeActiveTextEditor(() => panel?.update()));
+  if (ws.onDidChangeWorkspaceFolders)
+    subscriptions.push(ws.onDidChangeWorkspaceFolders(() => panel?.update()));
+  if (ws.onDidGrantWorkspaceTrust)
+    subscriptions.push(ws.onDidGrantWorkspaceTrust(() => panel?.update()));
   if (v.extensions)
     subscriptions.push(v.extensions.onDidChange(conflicts.refresh));
   const actions = require("./commands").commandsFor(v, context, {
@@ -219,7 +260,7 @@ async function activate(context) {
       };
       return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);
     },
-    auto: () => config().get("autoNext"),
+    auto: () => options().autoNext,
     suspend: () => completion.suspend(),
     notify: (msg) => {
       ui.failure = msg;
@@ -241,6 +282,7 @@ async function activate(context) {
     learning,
     acceptance,
     ui,
+    adaptive,
   });
   const { provider, triggers } = completion;
   subscriptions.push(
@@ -250,6 +292,7 @@ async function activate(context) {
     ),
   );
   await conn.reload();
+  await migrateUpgrade(conn.hadStored);
   triggers.schedule(w.activeTextEditor, true);
 }
 function deactivate() {

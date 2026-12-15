@@ -128,11 +128,25 @@ function history(store) {
       return { ...row, samples, p50: percentile(0.5), p95: percentile(0.95) };
     });
   }
+  function today(p) {
+    if (!enabled || !p) return null;
+    prune();
+    const date = day(),
+      connection = hash(p.id);
+    const total = { calls: 0, ready: 0, accepted: 0, chars: 0 };
+    for (const row of rows) {
+      if (row.connection !== connection || row.day !== date) continue;
+      for (const field of ["calls", "ready", "accepted", "chars"])
+        total[field] += row[field];
+    }
+    return total;
+  }
   return {
     configure,
     clear,
     start,
     summary,
+    today,
     flush,
     dispose() {
       clearInterval(expiry);

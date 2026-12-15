@@ -39,6 +39,7 @@ function connections(
     let raw;
     try {
       raw = await secrets.get(storage);
+      if (raw != null) hadStored = true;
     } catch {
       void w.showErrorMessage(tr("无法读取连接数据，请检查密钥存储"));
       return empty();
@@ -57,7 +58,8 @@ function connections(
     }
   }
   let state = empty(),
-    profile;
+    profile,
+    hadStored = false;
   let paused = globalState.get("paused", false);
   function load(next) {
     for (const old of state.profiles) {
@@ -160,6 +162,9 @@ function connections(
     },
     get paused() {
       return paused;
+    },
+    get hadStored() {
+      return hadStored;
     },
     save,
     select,

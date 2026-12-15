@@ -9,7 +9,7 @@ const until = "symbols.remindAfter",
   never = "symbols.dismissed";
 const week = 7 * 24 * 60 * 60 * 1000;
 const disclosure =
-  "Tabloom 将读取同一项目内相关源文件（含未打开文件），向当前 FIM 模型发送可见声明，不附加方法实现体。";
+  "Tabloom 会读取本项目中相关的源文件，包括未打开的文件，并把筛选后的声明签名发送给当前模型。关闭后仍可使用当前文件补全。";
 
 /** @param {import("vscode").WorkspaceFolder} folder */
 function key(folder) {
@@ -73,6 +73,52 @@ function symbolAccess(v, context, conn, options, excluded, reset) {
       return;
     await local.update(key(f), value);
     if (!disposed) reset();
+  }
+  async function setFolder(folderId, value) {
+    if (disposed || !ws.isTrusted || !local) return false;
+    const f = ws.workspaceFolders?.find((x) => usable(x) && key(x) === folderId);
+    if (!f) return false;
+    await save(f, value);
+    return true;
+  }
+  function status() {
+    const trusted = Boolean(ws.isTrusted);
+    const globalEnabled = Boolean(options().symbolContext);
+    const all = trusted ? ws.workspaceFolders?.filter(usable) || [] : [];
+    const describe = (f) => {
+      const dec = decision(f);
+      const effective = typeof dec === "boolean" ? dec : globalEnabled;
+      const source =
+        dec === true
+          ? "project"
+          : dec === false
+            ? "project-denied"
+            : globalEnabled
+              ? "global"
+              : "off";
+      return {
+        id: key(f),
+        name: f.name,
+        fsPath: f.uri.fsPath,
+        decision: dec,
+        effective,
+        source,
+      };
+    };
+    const folders = all.map(describe);
+    const activeDoc = w.activeTextEditor?.document;
+    const active = folderOf(activeDoc);
+    const activeFolder = active
+      ? describe(active)
+      : folders.length === 1
+        ? folders[0]
+        : null;
+    return {
+      trusted,
+      globalEnabled,
+      activeFolder,
+      folders,
+    };
   }
   async function manage() {
     const folders = ws.isTrusted ? ws.workspaceFolders?.filter(usable) : [];
@@ -159,7 +205,7 @@ function symbolAccess(v, context, conn, options, excluded, reset) {
       )
         return;
       const answer = await w.showInformationMessage(
-        tr("让 Tabloom 更了解你的项目") +
+        tr("要让补全参考当前项目的 API 吗？") +
           " · " +
           f.name +
           "\n" +
@@ -210,6 +256,8 @@ function symbolAccess(v, context, conn, options, excluded, reset) {
     effective,
     completed,
     manage,
+    status,
+    setFolder,
     invalidate,
     dispose() {
       disposed = true;

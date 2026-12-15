@@ -1,5 +1,7 @@
 "use strict";
 // Loaded in the same nonce-protected script as panel.js.
+const MIN_RATE_SAMPLES = 3;
+
 function plot(values) {
   const canvas = $("chart"),
     has = values.length > 1;
@@ -67,27 +69,42 @@ function plot(values) {
     max +
     " ms";
 }
+
+function formatLatency(s) {
+  if (!s || !s.ok || s.avg == null) return tr("暂无数据");
+  return s.avg + " ms";
+}
+
 function renderStats(item) {
   $("stats").replaceChildren();
-  document.querySelector(".metrics").hidden = !item;
   const s = item?.stats;
   const u = s?.usage;
+  const today = s?.today || u || { ready: 0, accepted: 0, chars: 0 };
+
+  $("todayAccepted").textContent = String(today.accepted || 0);
+  $("todayRate").textContent =
+    today.ready >= MIN_RATE_SAMPLES
+      ? Math.round((today.accepted * 100) / today.ready) + "%"
+      : tr("暂无数据");
+  $("todayChars").textContent = (today.chars || 0) + " " + tr("字");
+
   $("usage").textContent = u
     ? [
         tr("停键至建议就绪 P50 / P95 ") +
-          (u.p50 == null ? "—" : u.p50 + " / " + u.p95 + " ms"),
+          (u.p50 == null ? tr("暂无数据") : u.p50 + " / " + u.p95 + " ms"),
         tr("采纳 ") +
           u.accepted +
           " / " +
           u.ready +
-          " (" +
-          (u.ready ? Math.round((u.accepted * 100) / u.ready) + "%" : "—") +
-          ")",
+          (u.ready >= MIN_RATE_SAMPLES
+            ? " (" + Math.round((u.accepted * 100) / u.ready) + "%)"
+            : " (" + tr("暂无数据") + ")"),
         u.chars + tr(" 个字符"),
         tr("每次采纳的按需请求 ") +
-          (u.accepted ? (u.calls / u.accepted).toFixed(2) : "—"),
+          (u.accepted ? (u.calls / u.accepted).toFixed(2) : tr("暂无数据")),
       ].join("  ·  ")
     : "";
+
   const scenes = {
     auto: tr("自动补全"),
     manual: tr("手动补全"),
@@ -106,7 +123,7 @@ function renderStats(item) {
             r.accepted +
             "/" +
             r.ready +
-            (r.ready
+            (r.ready >= MIN_RATE_SAMPLES
               ? " (" + Math.round((100 * r.accepted) / r.ready) + "%)"
               : ""),
           r.chars + tr(" 个字符"),
@@ -114,7 +131,7 @@ function renderStats(item) {
           "P50 / P95 " +
             (r.samples
               ? r.p50 + " / " + r.p95 + " ms (n=" + r.samples + ")"
-              : "—"),
+              : tr("暂无数据")),
         ].join(" · "),
       ),
     ),
@@ -141,10 +158,10 @@ function renderStats(item) {
     [tr("首字均值"), s?.first],
     [tr("平均耗时"), s?.avg],
     [tr("P95 耗时"), s?.p95],
-    [tr("非空响应"), s ? s.ok + " / " + s.count : null],
+    [tr("非空响应"), s && s.count ? s.ok + " / " + s.count : null],
   ]) {
     const box = el("div", ""),
-      num = el("strong", value ?? "—");
+      num = el("strong", value ?? tr("暂无数据"));
     if (typeof value === "number") num.append(el("small", " ms"));
     box.append(el("small", label), num);
     $("stats").append(box);

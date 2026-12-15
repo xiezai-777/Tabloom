@@ -116,7 +116,8 @@ test("third successful completion offers local opt-in; isolation, persistence an
   await f.trigger("仅对此项目开启", 1);
   assert.equal(f.reads, 1);
   assert.equal(f.prompts.length, 1);
-  assert.match(f.prompts[0][0], /未打开文件.*FIM/);
+  assert.match(f.prompts[0][0], /要让补全参考当前项目的 API 吗？/);
+  assert.match(f.prompts[0][0], /未打开的文件.*声明签名/);
   assert.equal(f.api.effective(a).symbolContext, true);
   assert.equal(f.api.effective(b).symbolContext, false);
   assert.equal(f.api.effective().symbolContext, false);
@@ -222,4 +223,31 @@ test("checked-in settings cannot grant symbol access", () => {
   assert.equal(settings({}, ws).options().symbolContext, false);
   globalValue = true;
   assert.equal(settings({}, ws).options().symbolContext, true);
+});
+test("multi-root status tracks active folder and direct setFolder revokes cleanly", async (t) => {
+  const f = fixture(t);
+  const [a, b] = f.docs;
+  const s0 = f.api.status();
+  assert.equal(s0.trusted, true);
+  assert.equal(s0.folders.length, 2);
+  assert.equal(s0.activeFolder.name, "first");
+  assert.equal(s0.activeFolder.effective, false);
+  assert.equal(s0.activeFolder.source, "off");
+
+  await f.api.setFolder(s0.activeFolder.id, true);
+  assert.equal(f.api.effective(a).symbolContext, true);
+  assert.equal(f.api.effective(b).symbolContext, false);
+  assert.equal(f.api.status().activeFolder.source, "project");
+
+  // Switching active editor to folder B syncs status to unauthorized folder B.
+  f.w.activeTextEditor.document = b;
+  const sB = f.api.status();
+  assert.equal(sB.activeFolder.name, "second");
+  assert.equal(sB.activeFolder.effective, false);
+  assert.equal(sB.activeFolder.source, "off");
+
+  // Revoking folder A immediately resets and blocks folder A access.
+  await f.api.setFolder(s0.activeFolder.id, false);
+  assert.equal(f.api.effective(a).symbolContext, false);
+  assert.equal(f.api.effective(b).symbolContext, false);
 });

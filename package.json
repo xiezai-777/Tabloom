@@ -4,9 +4,10 @@
   "description": "%summary%",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "engines": {
-    "vscode": "^1.96.0"
+    "vscode": "^1.96.0",
+    "node": ">=22.0.0"
   },
   "categories": [
     "Programming Languages",
@@ -124,9 +125,89 @@
         "title": "%tabloom.inspectStyle%"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "tabloom.setup",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.menu",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.test",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.clear",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.switch",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.models",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.review",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.dismiss",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.stats",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.forget",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.acceptNextWord",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.acceptNextLine",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.showNext",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.showPrevious",
+          "when": "false"
+        },
+        {
+          "command": "tabloom.inspectStyle",
+          "when": "false"
+        }
+      ]
+    },
     "configuration": {
       "title": "Tabloom",
       "properties": {
+        "tabloom.completionStyle": {
+          "type": "string",
+          "enum": [
+            "fast",
+            "smart",
+            "full"
+          ],
+          "default": "smart",
+          "enumDescriptions": [
+            "%tabloom.completionStyle.fast%",
+            "%tabloom.completionStyle.smart%",
+            "%tabloom.completionStyle.full%"
+          ],
+          "description": "%tabloom.completionStyle.description%",
+          "scope": "application"
+        },
         "tabloom.auto": {
           "type": "boolean",
           "default": true,
@@ -213,7 +294,7 @@
         },
         "tabloom.autoNext": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "application",
           "description": "%tabloom.autoNext.description%"
         },
@@ -234,6 +315,35 @@
           "default": false,
           "scope": "application",
           "description": "%tabloom.adaptive.description%"
+        },
+        "tabloom.adaptiveControls": {
+          "type": "object",
+          "default": {
+            "debounce": true,
+            "length": true,
+            "contextBudget": true,
+            "prefetchBudget": true
+          },
+          "properties": {
+            "debounce": {
+              "type": "boolean",
+              "default": true
+            },
+            "length": {
+              "type": "boolean",
+              "default": true
+            },
+            "contextBudget": {
+              "type": "boolean",
+              "default": true
+            },
+            "prefetchBudget": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "scope": "application",
+          "description": "%tabloom.adaptiveControls.description%"
         },
         "tabloom.incremental": {
           "default": true,

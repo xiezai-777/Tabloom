@@ -26,6 +26,7 @@ function scheduler(
     learning,
     acceptance,
     ui,
+    adaptive,
   },
 ) {
   const { window: w, workspace: ws } = v;
@@ -54,7 +55,8 @@ function scheduler(
     v,
     subscriptions,
     eligible,
-    () => config().get("delay"),
+    () => (adaptive ? adaptive.debounceMs(options()) : config().get("delay")),
+    () => adaptive?.recordEdit(),
   );
   triggers.blocked = blocked;
   const provider = streamingProvider(
@@ -65,6 +67,12 @@ function scheduler(
       // A model may intentionally abstain while typing.
       if (!eligible(doc, auto) || controller.signal.aborted) return [];
       let opt = { ...options(doc), interactive: true };
+      if (adaptive) {
+        const budget = adaptive.resolveContextBudget(opt, conn.profile?.id);
+        opt.prefix = budget.prefix;
+        opt.suffix = budget.suffix;
+        opt.symbolBudget = budget.symbolBudget;
+      }
       const offset = doc.offsetAt(pos),
         version = doc.version;
       const prefix = doc.getText(
@@ -97,7 +105,20 @@ function scheduler(
         opt.crossFile = false;
       }
       opt = tune(conn.profile, opt, auto);
+      if (adaptive && !opt.fast) {
+        Object.assign(
+          opt,
+          adaptive.resolveLength(opt, prefix, suffix, doc.languageId, auto),
+        );
+      }
       const fast = !!opt.fast;
+      const styleKey =
+        (opt.completionStyle || "smart") + ":" + opt.maxLines + ":";
+      const waitDelay = adaptive
+        ? opt.fast
+          ? Math.min(opt.delay, adaptive.debounceMs(opt, !auto))
+          : adaptive.debounceMs(opt, !auto)
+        : opt.delay;
       timing.tracker?.route?.(
         fast,
         opt.commentMode
@@ -116,7 +137,7 @@ function scheduler(
       const indexed =
         opt.symbolContext && isFim(p) && !opt.commentText && !opt.commentMode;
       let snap = indexed
-        ? symbols?.snapshot(doc, prefix, offset, fast)
+        ? symbols?.snapshot(doc, prefix, offset, fast, opt.symbolBudget)
         : undefined;
       let symbolKey = snap?.key;
       if (indexed) {
@@ -133,8 +154,16 @@ function scheduler(
         doc.version !== version ||
         doc.isClosed ||
         p !== conn.profile;
+      let requested = false;
+      let outcomeRecorded = false;
+      const recordOutcome = (result) => {
+        if (outcomeRecorded) return;
+        outcomeRecorded = true;
+        adaptive?.recordOutcome(result);
+      };
       try {
         let key =
+          styleKey +
           (symbolKey || "") +
           kind +
           memory.recent.key(doc, fast, prefix, suffix);
@@ -143,6 +172,7 @@ function scheduler(
           memory.cache = {
             kind,
             ...hit,
+            styleKey,
             symbolKey,
             doc,
             version,
@@ -155,6 +185,7 @@ function scheduler(
           };
         const cached = smart.reuse(
           memory.cache?.fast === fast &&
+            memory.cache.styleKey === styleKey &&
             memory.cache.kind === kind &&
             memory.cache.symbolKey === symbolKey
             ? memory.cache
@@ -173,6 +204,7 @@ function scheduler(
         const match =
           ahead &&
           !indexed &&
+          ahead.styleKey === styleKey &&
           ahead.symbolKey === symbolKey &&
           ahead.kind === kind &&
           ahead.fast === fast &&
@@ -182,14 +214,15 @@ function scheduler(
           ahead.suffix === suffix &&
           ahead.language === doc.languageId &&
           Date.now() - ahead.time < 15000;
-        if (!cached && !match) memory.stopAhead();
+        if (!cached && !match) memory.stopAhead(false);
         if (match && ahead.texts.length) {
           texts = ahead.texts;
           feedback = undefined;
-          memory.stopAhead();
+          memory.stopAhead(true);
           memory.cache = {
             kind,
             fast,
+            styleKey,
             doc,
             language: doc.languageId,
             version,
@@ -220,17 +253,18 @@ function scheduler(
         ) {
           if (auto)
             await require("node:timers/promises").setTimeout(
-              Math.max(0, opt.delay - (timing.elapsed || 0)),
+              Math.max(0, waitDelay - (timing.elapsed || 0)),
               undefined,
               { signal: controller.signal },
             );
           if (stale()) return [];
           if (match && memory.speculative === ahead && ahead.texts.length) {
             texts = ahead.texts;
-            memory.stopAhead();
+            memory.stopAhead(true);
             memory.cache = {
               kind,
               fast,
+              styleKey,
               doc,
               language: doc.languageId,
               version,
@@ -241,18 +275,24 @@ function scheduler(
               time: Date.now(),
             };
           } else {
-            memory.stopAhead();
+            memory.stopAhead(false);
             ui.failure = "";
             ui.render();
             triggers.log(
               (auto ? tr("自动") : tr("手动")) + tr("请求 · ") + doc.languageId,
             );
             if (indexed && !snap) {
-              snap = symbols?.snapshot(doc, prefix, offset, fast);
+              snap = symbols?.snapshot(
+                doc,
+                prefix,
+                offset,
+                fast,
+                opt.symbolBudget,
+              );
               if (snap) {
                 timing.guardSymbols(snap.current);
                 symbolKey = snap.key;
-                key = symbolKey + key;
+                key = styleKey + symbolKey + kind + memory.recent.key(doc, fast, prefix, suffix);
               }
             }
             const input = { language: doc.languageId, prefix, suffix };
@@ -296,6 +336,8 @@ function scheduler(
             const target =
               opt.commentMode && deepSeekFimUrl(p) ? nextEditProfile(p) : p;
             stopWaiting = ui.waiting(controller.signal);
+            requested = true;
+            const reqStarted = Date.now();
             texts = await smart.generate(
               count,
               texts || [],
@@ -330,10 +372,21 @@ function scheduler(
                 }
               },
             );
-            if (stale() || !texts.length) return [];
+            if (stale()) {
+              if (
+                controller.signal.aborted &&
+                controller.signal.reason?.name !== "TimeoutError"
+              )
+                recordOutcome("cancelled");
+              return [];
+            }
+            recordOutcome("completed");
+            if (!texts.length) return [];
+            adaptive?.recordLatency(p.id, Date.now() - reqStarted);
             memory.cache = {
               kind,
               fast,
+              styleKey,
               doc,
               language: doc.languageId,
               version,
@@ -382,6 +435,12 @@ function scheduler(
           return item;
         });
       } catch (e) {
+        if (
+          requested &&
+          controller.signal.aborted &&
+          controller.signal.reason?.name !== "TimeoutError"
+        )
+          recordOutcome("cancelled");
         if (!controller.signal.aborted && running === controller)
           ui.failure = e.message;
         return [];
