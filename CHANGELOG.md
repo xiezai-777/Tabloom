@@ -1,3 +1,15 @@
+# Tabloom 1.6.0
+
+- 新增「FIM 项目符号」，为 Java 和使用相对导入的 TypeScript、JavaScript 补全提供可见字段与方法签名。支持未打开的源文件，优先使用编辑器中的未保存内容。
+- `tabloom.symbolContext` 默认关闭，独立于跨文件片段。开启后，仅在受信任的本地工作区内读取相关文件，向当前 FIM 模型发送筛选后的声明。开启期间普通 FIM 暂停预取。
+- 依赖声明发生变化时，旧补全缓存和流式候选随之失效。极速模式最多增加 600 个字符，普通模式最多增加 1200 个字符。
+
+## English
+
+- Added FIM project symbols for Java and relative imports in TypeScript and JavaScript. Tabloom can read unopened files and prefers unsaved editor contents.
+- `tabloom.symbolContext` is off by default and independent of cross-file excerpts. When enabled in a trusted local workspace, it sends selected declarations to the current FIM model and pauses FIM prefetch.
+- Dependency changes invalidate cached and streaming suggestions. Signature hints are limited to 600 characters in fast mode and 1,200 in normal mode.
+
 # Tabloom 1.5.1
 
 - 下一处编辑预览期间暂停行内补全，Tab 先跳转，再按一次应用。打开文件时，光标在文件起点或空行不自动触发补全。

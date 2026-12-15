@@ -32,6 +32,7 @@
   "tabloom.legacyTokens.description": "Use max_tokens with older Chat gateways.",
   "tabloom.excludedLanguages.description": "Exclude these VS Code language IDs from requests.",
   "tabloom.autoNext.description": "Predict once after 1.6 seconds idle or after applying a suggestion. Charges may apply. Confirm each edit separately.",
+  "tabloom.symbolContext.description": "Read related local source files in the same workspace folder, including unopened files, and send visible declarations to the current FIM model.",
   "tabloom.crossFile.description": "Include up to 1,600 characters from two open files in the same workspace and language. Excludes native FIM.",
   "tabloom.adaptive.description": "Choose length using local acceptance counts. Only counters are stored.",
   "tabloom.incremental.description": "Reuse the rest of a suggestion when your typing matches it.",

@@ -60,6 +60,19 @@ function build(p, opt, context) {
     else headers.authorization = "Bearer " + key;
   }
   const completion = context.task !== "next-edit";
+  let wire = context.prefix;
+  if (context.symbols) {
+    const { symbols, ...plain } = context;
+    context = plain;
+    if (
+      opt.symbolContext &&
+      isFim(p, context) &&
+      !context.task &&
+      !opt.commentMode &&
+      !opt.commentText
+    )
+      wire = require("./declarations").render(symbols, opt.fast) + wire;
+  }
   const stop = opt.commentMode ? undefined : ["\n\n"];
   if (isFim(p, context) && protocol === "chat") {
     const body = {
@@ -71,8 +84,8 @@ function build(p, opt, context) {
     if (opt.stream) body.stream = true;
     if (p.fim === "prefix") {
       body.messages = [{ role: "user", content: "Complete the code." }];
-      body.prefix = context.prefix;
-    } else body.prompt = context.prefix;
+      body.prefix = wire;
+    } else body.prompt = wire;
     body.suffix = context.suffix;
     return {
       headers,
@@ -100,7 +113,7 @@ function build(p, opt, context) {
     });
     if (isFim(p, context)) {
       body.options.temperature = 0;
-      body.prompt = context.prefix;
+      body.prompt = wire;
       body.suffix = context.suffix;
     } else Object.assign(body, { prompt: input, system });
     if (context.task === "next-edit") body.format = "json";
@@ -259,6 +272,7 @@ function clean(raw, ctx, limit, commentMode = false, finishBlock = false) {
     .replace(/\r\n?/g, "\n")
     .replace(/^\s*\x60{3}[^\n]*\n/, "")
     .replace(/\n?\x60{3}\s*$/, "");
+  if (ctx.symbols && /^\s*\/\/ (?:class|function) /.test(s)) return "";
   s = stripEcho(s, ctx.prefix);
   const tail = ctx.suffix.replace(/\r\n?/g, "\n");
   const header = pythonHeader(ctx);
@@ -333,6 +347,7 @@ async function complete(
     controller.abort(new DOMException("Timed out", "TimeoutError"));
   }, opt.timeout * 1000);
   try {
+    if (opt.symbolCurrent && !opt.symbolCurrent()) return "";
     const res = await fetch(deepSeekFimUrl(p, ctx) || p.url, {
       ...build(p, opt, ctx),
       signal: controller.signal,

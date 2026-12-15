@@ -16,6 +16,7 @@ function scheduler(
     conn,
     usage,
     memory,
+    symbols,
     options,
     config,
     excluded,
@@ -111,18 +112,37 @@ function scheduler(
       running = controller;
       let stopWaiting;
 
+      const indexed =
+        opt.symbolContext && isFim(p) && !opt.commentText && !opt.commentMode;
+      let snap = indexed
+        ? symbols?.snapshot(doc, prefix, offset, fast)
+        : undefined;
+      let symbolKey = snap?.key;
+      if (indexed) {
+        opt.prefetch = false;
+        if (snap) timing.guardSymbols(snap.current);
+      }
       const stale = () =>
+        (indexed &&
+          (conn.paused ||
+            !ws.isTrusted ||
+            w.activeTextEditor?.document !== doc)) ||
+        (snap && !snap.current()) ||
         controller.signal.aborted ||
         doc.version !== version ||
         doc.isClosed ||
         p !== conn.profile;
       try {
-        const key = kind + memory.recent.key(doc, fast, prefix, suffix);
+        let key =
+          (symbolKey || "") +
+          kind +
+          memory.recent.key(doc, fast, prefix, suffix);
         const hit = memory.recent.get(key);
         if (hit)
           memory.cache = {
             kind,
             ...hit,
+            symbolKey,
             doc,
             version,
             offset,
@@ -133,7 +153,9 @@ function scheduler(
             time: Date.now(),
           };
         const cached = smart.reuse(
-          memory.cache?.fast === fast && memory.cache.kind === kind
+          memory.cache?.fast === fast &&
+            memory.cache.kind === kind &&
+            memory.cache.symbolKey === symbolKey
             ? memory.cache
             : undefined,
           doc,
@@ -149,6 +171,8 @@ function scheduler(
         const ahead = memory.speculative;
         const match =
           ahead &&
+          !indexed &&
+          ahead.symbolKey === symbolKey &&
           ahead.kind === kind &&
           ahead.fast === fast &&
           ahead.doc === doc &&
@@ -222,7 +246,19 @@ function scheduler(
             triggers.log(
               (auto ? tr("自动") : tr("手动")) + tr("请求 · ") + doc.languageId,
             );
+            if (indexed && !snap) {
+              snap = symbols?.snapshot(doc, prefix, offset, fast);
+              if (snap) {
+                timing.guardSymbols(snap.current);
+                symbolKey = snap.key;
+                key = symbolKey + key;
+              }
+            }
             const input = { language: doc.languageId, prefix, suffix };
+            if (snap) {
+              input.symbols = snap.symbols;
+              opt.symbolCurrent = () => !stale();
+            }
             if (!isFim(p)) {
               if (opt.crossFile) {
                 const related = snippets(
@@ -276,7 +312,14 @@ function scheduler(
                       ...opt,
                       variant,
                       onFirst: stopWaiting,
-                      onPartial: variant === 0 && opt.stream ? emit : undefined,
+                      onPartial:
+                        variant === 0 && opt.stream
+                          ? snap
+                            ? (text) => {
+                                if (!stale()) emit(text);
+                              }
+                            : emit
+                          : undefined,
                     },
                     input,
                     child,
@@ -299,6 +342,7 @@ function scheduler(
               texts,
               feedback,
               time: Date.now(),
+              symbolKey,
               expanded: !auto,
             };
             if (auto) memory.prefetch(memory.cache, p, opt, input);

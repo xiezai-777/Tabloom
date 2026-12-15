@@ -32,6 +32,7 @@
   "tabloom.legacyTokens.description": "Chat Completions 改用 max_tokens，兼容部分旧网关。",
   "tabloom.excludedLanguages.description": "不发送的 VS Code 语言 ID。",
   "tabloom.autoNext.description": "编辑停顿 1.6 秒或应用建议后，额外预测一次，可能计费。每处都需手动确认。",
+  "tabloom.symbolContext.description": "读取同一工作区文件夹中相关的本地源文件（包括未打开的文件），将公开或可见的声明签名发送给当前 FIM 模型。",
   "tabloom.crossFile.description": "附加同工作区已打开的同语言文件片段，最多两段，总计 1600 字符。",
   "tabloom.adaptive.description": "按语言在本机学习单行和多行建议的接受率，调整自动建议长度。",
   "tabloom.incremental.description": "沿着建议输入时复用剩余代码。",

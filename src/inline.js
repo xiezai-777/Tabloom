@@ -184,6 +184,7 @@ function streamingProvider(
     const editor = w.activeTextEditor;
     return (
       current === job &&
+      (!job.symbolCurrent || job.symbolCurrent()) &&
       !job.controller.signal.aborted &&
       !job.doc.isClosed &&
       job.doc.version === job.version &&
@@ -362,6 +363,7 @@ function streamingProvider(
       const deliver = (job, items) => {
         if (
           token.isCancellationRequested ||
+          (job.symbolCurrent && !job.symbolCurrent()) ||
           job.controller.signal.aborted ||
           doc.isClosed ||
           doc.version !== job.version
@@ -473,6 +475,9 @@ function streamingProvider(
         ...timing,
         auto,
         tracker: job.tracker,
+        guardSymbols(check) {
+          job.symbolCurrent = check;
+        },
       }).then(finish, () => finish([]));
       const result = await first;
       return deliver(job, job.items || result);

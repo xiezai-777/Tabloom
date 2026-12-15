@@ -4,7 +4,7 @@
   "description": "%summary%",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -217,6 +217,12 @@
           "default": false,
           "scope": "application",
           "description": "%tabloom.crossFile.description%"
+        },
+        "tabloom.symbolContext": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%tabloom.symbolContext.description%"
         },
         "tabloom.adaptive": {
           "type": "boolean",

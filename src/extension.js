@@ -37,6 +37,8 @@ async function activate(context) {
     v,
     ws,
   );
+  const symbols = require("./symbols").index(v, conn, options, excluded);
+  subscriptions.push(symbols);
   history.configure(config().get("usageHistory"));
   const memory = require("./cache").completionCache(
     v,
@@ -71,6 +73,7 @@ async function activate(context) {
   );
   function reset() {
     completion.clear();
+    symbols.reset();
     ui.failure = "";
     resetNext?.();
     ui.render();
@@ -211,6 +214,7 @@ async function activate(context) {
     blocked: () => resetNext?.blocked?.(),
     usage,
     conn,
+    symbols,
     memory,
     options,
     config,

@@ -39,6 +39,8 @@ Tabloom 是一款 VS Code 行内代码补全扩展。使用自己的 API 或本�
 - **视觉反馈**　`tabloom.visualEffects` 默认开启。请求等待 150 ms 后显示加载图标，接受后短暂标出插入位置。下一处编辑的自动预览在 15 秒后过期。将 `workbench.reduceMotion` 设为 `on` 可停用动画，`auto` 在能读取系统偏好时跟随系统。
 - **流式补全**　建议随响应更新。生成中按 `Tab` 接受已显示的内容并停止请求，继续输入会取消旧请求。
 - **低延迟补全**　可指定快速模型处理日常单行补全，手动触发和注释生成代码使用主模型。面板分别统计 FIM 和 Chat 的首字及总耗时。
+- **FIM 项目符号**　`tabloom.symbolContext` 默认关闭，独立于跨文件片段。读取同一工作区文件夹中相关的本地源文件（包括未打开的文件），将公开或可见的声明签名发送给当前 FIM 模型。仅限受信任的本地 Java、TS、JS 项目。首次预热未完成时沿用原补全，启用后普通 FIM 暂停预取。
+- **FIM project symbols**　`tabloom.symbolContext` is off by default and independent of cross-file excerpts. Read related local source files in the same workspace folder, including unopened files, and send visible declarations to the current FIM model. Trusted local Java, TS and JS only. Cold requests omit hints. FIM prefetch is paused while enabled.
 - **代码上下文**　可启用跨文件上下文、项目风格识别和按语言学习补全长度。注释内默认只续写文本，换行生成代码可独立开关。
 - **下一处编辑**　按快捷键预测，Tab 跳转，再按 Tab 应用，Esc 取消。悬停查看完整建议。最多修改连续 12 行，原文变化即取消。预览时暂停行内补全。开启 `tabloom.autoNext` 后，每次应用会再请求一次预测，可能计费，每处都需单独确认。需要支持指令的模型和端点。
 - **排查自动触发**　打开「输出」并选择「Tabloom · 补全触发」，查看跳过请求的原因。

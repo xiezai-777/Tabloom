@@ -19,6 +19,7 @@ function settings(v, ws) {
         "autoNext",
         "adaptive",
         "crossFile",
+        "symbolContext",
         "incremental",
         "smartTrigger",
         "style",
