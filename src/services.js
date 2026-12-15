@@ -375,6 +375,16 @@ function parseEdit(raw, ctx) {
   const after =
     before.slice(0, start) + replacement + before.slice(start + anchor.length);
   if (before === after) return;
+  if (before !== anchor) {
+    const left = before.slice(0, start).trim();
+    const right = before.slice(start + anchor.length).trim();
+    if (
+      (left && replacement.trimStart().startsWith(left)) ||
+      (right && replacement.trimEnd().endsWith(right))
+    )
+      invalid();
+  }
+  if (!require("./quality").safeEdit(before, after, ctx.language)) invalid();
   return { line: edit.line, before, after };
 }
 module.exports = {

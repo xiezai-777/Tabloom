@@ -1,3 +1,15 @@
+# Tabloom 1.5.1
+
+- 下一处编辑预览期间暂停行内补全，Tab 先跳转，再按一次应用。打开文件时，光标在文件起点或空行不自动触发补全。
+- 过滤疑似拼行和括号不匹配的预测。开启 `tabloom.autoNext` 后，应用一处会请求下一处，每处单独确认。
+- `workbench.reduceMotion` 设为 `auto` 时，在支持的系统上跟随减少动画偏好。
+
+## English
+
+- Pause inline completions during next-edit previews so Tab jumps and applies reliably. Skip automatic suggestions when opening at the file start or on a blank line.
+- Reject likely joined statements and unbalanced delimiters. With `tabloom.autoNext` enabled, request one follow-up after each confirmed edit.
+- Follow available system motion preferences when `workbench.reduceMotion` is set to `auto`.
+
 # Tabloom 1.5.0
 
 - 修复 IntelliSense 过滤首个流式片段后，后续建议就绪和采纳漏计的问题。

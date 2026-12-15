@@ -39,7 +39,7 @@ function stripEcho(text, prefix, streaming = false) {
 
 // Record paired delimiters so a suffix match cannot separate a pair.
 // Ignore delimiters inside strings, comments and common JS regex literals.
-function scan(source, language) {
+function scan(source, language, boundary) {
   const stack = [],
     pairs = [];
   const py = python.test(language);
@@ -78,9 +78,19 @@ function scan(source, language) {
         source.slice(i),
       );
       if (re) i += re[0].length - 1;
+    } else if (
+      boundary &&
+      c === ";" &&
+      !stack.some((j) => source[j] === "(") &&
+      /^[ \t]*(?!\/\/|\/\*)[^\s}]/.test(source.slice(i + 1))
+    ) {
+      boundary.joins++;
     } else if ("([{".includes(c)) stack.push(i);
     else if (")]}".includes(c)) {
+      if (boundary && c === ")" && /[a-zA-Z_$]/.test(source[i + 1] || ""))
+        boundary.joins++;
       if (!stack.length) {
+        if (boundary) boundary.closes += c;
         extra++;
         continue;
       }
@@ -89,6 +99,7 @@ function scan(source, language) {
       else pairs.push([open, i]);
     }
   }
+  if (boundary) boundary.opens = stack.map((i) => source[i]).join("");
   return { pairs, mismatch, extra, open: stack.length };
 }
 
@@ -129,6 +140,27 @@ function parses(source) {
     return false;
   }
 }
+// A selected block can start or end inside a call. Preserve the exact
+// unmatched delimiters at its boundaries rather than requiring a full program.
+function safeEdit(before, after, language) {
+  const shape = (text) => {
+    const edge = { closes: "", joins: 0 };
+    const { mismatch } = scan(text, language, edge);
+    return { ...edge, mismatch };
+  };
+  const a = shape(before),
+    b = shape(after);
+  if (
+    b.mismatch ||
+    a.opens !== b.opens ||
+    a.closes !== b.closes ||
+    b.joins > a.joins
+  )
+    return false;
+  if (js.test(language) && parses(before) && !parses(after)) return false;
+  return true;
+}
+
 // Only consume leading comments. Stop at the first code token, including
 // strings containing comment markers. A block can span several SSE chunks.
 function commentOnly(text, language) {
@@ -252,6 +284,7 @@ module.exports = {
   stripEcho,
   stripSuffix,
   plausible,
+  safeEdit,
   commentOnly,
   blockLines,
   EXTRA_LINES,

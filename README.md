@@ -36,11 +36,11 @@ Tabloom 是一款 VS Code 行内代码补全扩展。使用自己的 API 或本�
 
 ### 常用功能
 
-- **视觉反馈**　`tabloom.visualEffects` 默认开启。请求等待 150 ms 后显示加载图标，接受后短暂标出插入位置。下一处编辑的自动预览在 15 秒后过期。将 `workbench.reduceMotion` 设为 `on` 可停用动画。
+- **视觉反馈**　`tabloom.visualEffects` 默认开启。请求等待 150 ms 后显示加载图标，接受后短暂标出插入位置。下一处编辑的自动预览在 15 秒后过期。将 `workbench.reduceMotion` 设为 `on` 可停用动画，`auto` 在能读取系统偏好时跟随系统。
 - **流式补全**　建议随响应更新。生成中按 `Tab` 接受已显示的内容并停止请求，继续输入会取消旧请求。
 - **低延迟补全**　可指定快速模型处理日常单行补全，手动触发和注释生成代码使用主模型。面板分别统计 FIM 和 Chat 的首字及总耗时。
 - **代码上下文**　可启用跨文件上下文、项目风格识别和按语言学习补全长度。注释内默认只续写文本，换行生成代码可独立开关。
-- **下一处编辑**　按快捷键预测，Tab 跳转，再按 Tab 应用，Esc 取消。悬停查看完整建议。最多修改连续 12 行，原文变化即取消。需要支持指令的模型和端点。
+- **下一处编辑**　按快捷键预测，Tab 跳转，再按 Tab 应用，Esc 取消。悬停查看完整建议。最多修改连续 12 行，原文变化即取消。预览时暂停行内补全。开启 `tabloom.autoNext` 后，每次应用会再请求一次预测，可能计费，每处都需单独确认。需要支持指令的模型和端点。
 - **排查自动触发**　打开「输出」并选择「Tabloom · 补全触发」，查看跳过请求的原因。
 
 DeepSeek 官方 FIM 可从 `deepseek-flash` 开始，本地可在 Ollama 选择已安装的代码模型。原生 FIM 每次只请求一个候选。注释生成与下一处编辑使用独立的 `tabloom.commentTokens` 预算，默认 512。
@@ -75,11 +75,11 @@ If FIM returns HTTP 400 or 404, check that both the model and the endpoint suppo
 
 ### Features
 
-- **Visual feedback** is enabled by default with `tabloom.visualEffects`. A loading icon appears after 150 ms. Accepted text is briefly highlighted. Automatic next-edit previews expire after 15 seconds. Set `workbench.reduceMotion` to `on` to disable animations.
+- **Visual feedback** is enabled by default with `tabloom.visualEffects`. A loading icon appears after 150 ms. Accepted text is briefly highlighted. Automatic next-edit previews expire after 15 seconds. Set `workbench.reduceMotion` to `on` to disable animations or `auto` to follow the system preference when available.
 - **Streaming** updates the suggestion as tokens arrive. Press `Tab` during generation to accept the current text and stop the request. Typing cancels the previous request.
 - **Low-latency mode** can route automatic single-line suggestions to a faster model. Manual requests and comment-to-code use the main model. Compare time to first token and total latency for FIM and Chat in the dashboard.
 - **Context** can include related files and project style. Tabloom can learn preferred suggestion lengths per language. Comment text and code generation on the next line have separate switches.
-- **Next edit** previews up to 12 contiguous lines. Hover for the full suggestion. Tab jumps, Tab again applies, and Esc dismisses. Changes invalidate the preview. This requires an instruction-capable endpoint.
+- **Next edit** previews up to 12 contiguous lines. Hover for the full suggestion. Tab jumps, Tab again applies, and Esc dismisses. Changes invalidate the preview. Previews pause inline completions. With `tabloom.autoNext` enabled, applying an edit requests another prediction. Charges may apply. Confirm each edit separately. Requires an instruction-capable endpoint.
 - **Troubleshooting** shows why automatic requests were skipped in the **Tabloom · Completion triggers** output channel.
 
 Try `deepseek-flash` for official DeepSeek FIM or an installed coding model for local Ollama. Native FIM requests one candidate. Comment-to-code and next edits use `tabloom.commentTokens` (default 512).

@@ -235,7 +235,7 @@ test("50-entry LRU keyed by 500/200 cursor characters, isolated by document and 
   cache.close(doc);
   assert(!cache.get(key(0)));
 });
-function editor(produce) {
+function editor(produce, triggers) {
   const doc = { version: 1, offsetAt: (x) => x };
   const events = {},
     shown = [];
@@ -259,7 +259,7 @@ function editor(produce) {
     },
     Range: class {},
   };
-  const provider = streamingProvider(v, [], produce);
+  const provider = streamingProvider(v, [], produce, triggers);
   async function ask() {
     return (
       await provider.provideInlineCompletionItems(
@@ -272,6 +272,7 @@ function editor(produce) {
   }
   return {
     ask,
+    suspend: provider.suspend,
     shown,
     edit() {
       doc.version++;
@@ -641,3 +642,37 @@ for (const finalText of ["100", "revised"])
       assert.equal(e.shown.length, 9);
     },
   );
+
+test("preview aborts a live stream and excludes cached snapshots until dismissed", async () => {
+  let blocked = false,
+    signal,
+    emit,
+    finish,
+    calls = 0;
+  const e = editor(
+    async (doc, pos, ctx, ctrl, send) => {
+      calls++;
+      if (calls > 1) return [{ insertText: "fresh" }];
+      signal = ctrl.signal;
+      emit = send;
+      send("old");
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+    { blocked: () => blocked, consume: () => ({}) },
+  );
+  assert.equal(await e.ask(), "old");
+  emit("queued");
+  blocked = true;
+  e.suspend();
+  assert(signal.aborted);
+  emit("late");
+  finish([{ insertText: "late" }]);
+  assert.equal(await e.ask(), undefined);
+  await wait(75);
+  assert.deepEqual(e.shown, []);
+  assert.equal(calls, 1);
+  blocked = false;
+  assert.equal(await e.ask(), "fresh");
+});

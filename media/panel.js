@@ -856,4 +856,9 @@ new MutationObserver(() => render()).observe(document.body, {
   attributes: true,
   attributeFilter: ["class", "style", "data-vscode-theme-id"],
 });
+if (typeof matchMedia === "function") {
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  motion.addEventListener("change", () => post("systemMotion", motion.matches));
+  post("systemMotion", motion.matches);
+}
 post("ready");

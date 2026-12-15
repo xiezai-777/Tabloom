@@ -79,6 +79,8 @@ function dashboard(api) {
           case "forget":
             await api.forget();
             return send("notice", { text: tr("已重置") });
+          case "systemMotion":
+            return api.systemMotion(msg.data);
           case "ready":
             return update("init");
           case "prefs":

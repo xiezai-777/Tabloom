@@ -279,7 +279,9 @@ for (const scenario of [
       "require",
       require("node:fs").readFileSync(require.resolve("../src/next"), "utf8"),
     )(m, (id) => (id === "vscode" ? v : id==="./locale"?require("../src/locale"):require("../src/services")));
-    m.exports.installNext({
+    let requests = 0, suspended = 0;
+    const reset = m.exports.installNext({
+      suspend: () => suspended++,
       auto: () => true,
       effects: {
         enabled: true,
@@ -291,12 +293,16 @@ for (const scenario of [
       register: (id, fn) => (actions[id] = fn),
       allowed: () => true,
       subscriptions: [],
-      run: async () =>
-        JSON.stringify({ line: 1, before: "old()", after: "new()" }),
+      run: async (ctx) => {
+        requests++;
+        if (requests > 1) assert.equal(ctx.change.inserted, "run()");
+        return JSON.stringify({ line: 1, before: "old()", after: "run()" });
+      },
     });
     const manual = ["approve", "cancel", "stale"].includes(scenario);
     if(manual){
       await actions.next();
+      assert.equal(reset.blocked(), true);
       assert.deepEqual(applied,[]);
       await actions.review();
       assert.deepEqual(applied,[]);
@@ -317,6 +323,9 @@ for (const scenario of [
       else if (scenario === "dismiss") actions.dismiss();
       else type();
     }
+    assert.equal(reset.blocked(), false);
+    assert.equal(suspended, 1);
+    assert.equal(requests, scenario === "approve" ? 2 : 1);
     assert.deepEqual(marks[0][0].span, [0, 3]);
     assert.deepEqual(marks.at(-1), []);
     assert.deepEqual(
@@ -330,7 +339,7 @@ for (const scenario of [
             ]
           : [[0, 3]],
     );
-    assert.deepEqual(applied, scenario === "approve" ? ["new()"] : []);
+    assert.deepEqual(applied, scenario === "approve" ? ["run()"] : []);
   });
 
 test("next edit replaces a unique anchor while preserving the line", () => {
@@ -411,4 +420,23 @@ test("multi-line edits require complete adjacent source lines",()=>{
  assert.throws(()=>parse({after:"x\n".repeat(12)}));
  ctx.lines[1].line=5;
  assert.throws(()=>parse({}));
+});
+
+test("next edit rejects glued statements, broken boundaries and duplicate anchors", () => {
+  function edit(text, after, before = text, language = "javascript") {
+    return parseEdit(JSON.stringify({ line: 1, before, after }), {
+      language, lines: text.split("\n").map((text, i) => ({ line: i+1, text })),
+    });
+  }
+  for (const args of [
+    ["old()", "new()"], ["x();", "x();y();"], ["a()\nb()", "a()b()"],
+    ["foo(", "bar["], ["f()", "f([)]"], ["f(x)", "f(x))"],
+    ["return old();", "return run();", "old()"],
+    ["x();", "x(); y();", undefined, "java"],
+    ["x()", "x()y()", undefined, "java"],
+  ]) assert.throws(() => edit(...args), {code:"STALE_EDIT"});
+  assert(edit("foo(", "bar("));
+  assert(edit("x();", 'log("); "); // ]'));
+  assert(edit("x()", "y() # (", undefined, "python"));
+  assert(edit("x();", "for (i=0; i<5; i++) x();"));
 });

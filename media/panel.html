@@ -102,7 +102,7 @@
 <label class="option" title="{{达到行数上限后提前停止读取。}}"><span>{{流式接收}}</span><input type="checkbox" role="switch" id="stream"></label>
 <label class="option" title="{{附加同工作区内最多两个已打开的同语言文件片段，共 1600 字符。原生 FIM 除外。}}"><span>{{跨文件上下文}}<small>{{发送最多 2 个文件的片段}}</small></span><input type="checkbox" role="switch" id="crossFile"></label>
 <label class="option" title="{{根据本机接受率调整建议长度，只保存计数。}}"><span>{{自适应学习}}</span><input type="checkbox" role="switch" id="adaptive"></label>
-<label class="option" title="{{停顿 1.6 秒后额外调用模型，可能计费。确认后才会修改代码。}}"><span>{{预测下一处编辑}} <em>{{额外调用}}</em></span><input type="checkbox" role="switch" id="autoNext"></label>
+<label class="option" title="{{编辑停顿 1.6 秒或应用建议后，额外预测一次，可能计费。每处都需手动确认。}}"><span>{{预测下一处编辑}} <em>{{额外调用}}</em></span><input type="checkbox" role="switch" id="autoNext"></label>
 </section>
 <label class="option"><span>{{本机七天统计}}<small>{{仅保存匿名汇总。关闭并保存后清空。}}</small></span><input id="usageHistory" type="checkbox" role="switch"></label>
 <button type="button" id="clearHistory">{{立即清空历史}}</button>

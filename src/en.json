@@ -289,7 +289,7 @@
   "发送最多 2 个文件的片段": "Send excerpts from up to two files",
   "根据本机接受率调整建议长度，只保存计数。": "Choose length using local acceptance counts. Only counters are stored.",
   "自适应学习": "Adaptive length",
-  "停顿 1.6 秒后额外调用模型，可能计费。确认后才会修改代码。": "Request an extra prediction after 1.6 seconds idle. Charges may apply. Changes require confirmation.",
+  "编辑停顿 1.6 秒或应用建议后，额外预测一次，可能计费。每处都需手动确认。": "Predict once after 1.6 seconds idle or after applying a suggestion. Charges may apply. Confirm each edit separately.",
   "预测下一处编辑": "Predict next edit",
   "额外调用": "Extra call",
   "补全冲突管理": "Other extensions",

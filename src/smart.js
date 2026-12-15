@@ -50,7 +50,7 @@ function suppression(prefix, suffix, comment, language, opened) {
   const left = prefix.split(/\r?\n/).pop(),
     right = suffix.split(/\r?\n/)[0];
   if (!prefix.trim() && !suffix.trim()) return tr("空白文件");
-  if (opened && !left.trim()) return;
+  if (opened && !left.trim() && !right.trim()) return tr("连续空行");
   const web = /^(?:html|css|scss|less|vue|svelte)$/.test(language);
   if (!web && /[\r\n][ \t]*[\r\n][ \t]*$/.test(prefix)) return tr("连续空行");
   if (!web && /^[ \t]*(?:\/\/+|\/\*+|#|--|\*\/|[}\]);,]+)[ \t]*$/.test(left))

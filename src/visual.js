@@ -9,7 +9,10 @@ function visuals(v, subscriptions) {
       rangeBehavior: v.DecorationRangeBehavior.ClosedClosed,
     }),
   );
-  let active, enabled, motion;
+  let active,
+    enabled,
+    motion,
+    reduced = false;
   function clear() {
     if (!active) return;
     const { editor, type, timer } = active;
@@ -20,8 +23,8 @@ function visuals(v, subscriptions) {
   function configure() {
     clear();
     enabled = ws.getConfiguration("tabloom").get("visualEffects", true);
-    motion =
-      enabled && ws.getConfiguration("workbench").get("reduceMotion") !== "on";
+    const mode = ws.getConfiguration("workbench").get("reduceMotion");
+    motion = enabled && mode !== "on" && !(mode === "auto" && reduced);
   }
   configure();
   function flash(editor, range) {
@@ -75,6 +78,14 @@ function visuals(v, subscriptions) {
   );
   return {
     configure,
+    systemMotion(value) {
+      if (typeof value !== "boolean" || reduced === value) return false;
+      reduced = value;
+      if (ws.getConfiguration("workbench").get("reduceMotion") !== "auto")
+        return false;
+      configure();
+      return true;
+    },
     flash,
     clear,
     get enabled() {

@@ -97,7 +97,15 @@ async function activate(context) {
       panel?.update();
     }
   }
+  function systemMotion(value) {
+    if (!effects.systemMotion(value)) return;
+    resetNext?.redraw?.();
+    ui.render();
+    panel?.update();
+  }
+  require("./motion").desktopMotion(v, context, systemMotion);
   panel = require("./panel").dashboard({
+    systemMotion,
     conflicts,
     requests,
     state: () => conn.state,
@@ -193,12 +201,14 @@ async function activate(context) {
       return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);
     },
     auto: () => config().get("autoNext"),
+    suspend: () => completion.suspend(),
     notify: (msg) => {
       ui.failure = msg;
       ui.render();
     },
   });
   const completion = require("./scheduler").scheduler(v, subscriptions, {
+    blocked: () => resetNext?.blocked?.(),
     usage,
     conn,
     memory,

@@ -12,6 +12,7 @@ function scheduler(
   v,
   subscriptions,
   {
+    blocked,
     conn,
     usage,
     memory,
@@ -29,6 +30,7 @@ function scheduler(
   let running;
   const smart = require("./smart");
   function eligible(doc, auto = true) {
+    if (blocked?.()) return false;
     const reason = !conn.profile
       ? tr("尚未配置连接")
       : conn.paused
@@ -52,6 +54,7 @@ function scheduler(
     eligible,
     () => config().get("delay"),
   );
+  triggers.blocked = blocked;
   const provider = streamingProvider(
     v,
     subscriptions,
@@ -351,6 +354,12 @@ function scheduler(
     memory.clear();
   }
   subscriptions.push({ dispose: clear });
-  return { provider, triggers, clear };
+  function suspend() {
+    triggers.clear();
+    provider.suspend();
+    memory.stopAhead();
+    void v.commands.executeCommand("editor.action.inlineSuggest.hide");
+  }
+  return { provider, triggers, clear, suspend };
 }
 module.exports = { scheduler };

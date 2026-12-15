@@ -14,6 +14,13 @@ function triggers(v, subscriptions, eligible, delay) {
     clearTimeout(timer);
     pending = undefined;
   }
+  function skipOpen(doc, pos) {
+    return (
+      pos &&
+      ((pos.line === 0 && pos.character === 0) ||
+        !doc.lineAt(pos.line).text.trim())
+    );
+  }
   function schedule(editor, opened = false) {
     clear();
     if (!editor || !eligible(editor.document)) return;
@@ -37,6 +44,7 @@ function triggers(v, subscriptions, eligible, delay) {
           .get("inlineSuggest.enabled") === false
       )
         return log(tr("跳过：编辑器已关闭行内建议"));
+      if (opened && skipOpen(doc, editor.selection.active)) return clear();
       entry.forcing = true;
       try {
         await v.commands.executeCommand("editor.action.inlineSuggest.trigger");
@@ -66,6 +74,7 @@ function triggers(v, subscriptions, eligible, delay) {
     clear,
     log,
     schedule,
+    skipOpen,
     consume(doc) {
       const entry = pending;
       if (entry?.doc !== doc || entry.version !== doc.version) return {};

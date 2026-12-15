@@ -305,14 +305,21 @@ function streamingProvider(
   subscriptions.push({ dispose: reset });
   return {
     cancel: reset,
+    suspend() {
+      cancel();
+      clearGap();
+      leadingTab();
+      completed = undefined;
+    },
     async provideInlineCompletionItems(doc, pos, ctx, token) {
-      if (token.isCancellationRequested) return [];
+      if (token.isCancellationRequested || triggers?.blocked?.()) return [];
       const offset = doc.offsetAt(pos);
       const timing = triggers?.consume(doc) || {};
       const started = Date.now() - (timing.elapsed || 0);
       const auto =
         timing.forcing ||
         ctx.triggerKind === (v.InlineCompletionTriggerKind?.Automatic ?? 1);
+      if (auto && timing.opened && triggers.skipOpen?.(doc, pos)) return [];
       if (
         auto &&
         committed?.doc === doc &&

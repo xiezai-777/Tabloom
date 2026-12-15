@@ -4,7 +4,7 @@
   "description": "%summary%",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -316,12 +316,12 @@
       {
         "command": "editor.action.inlineSuggest.commit",
         "key": "tab",
-        "when": "tabloom.leading && inlineSuggestionVisible && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
+        "when": "!tabloom.hasEdit && tabloom.leading && inlineSuggestionVisible && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
       },
       {
         "command": "tabloom.acceptRefreshing",
         "key": "tab",
-        "when": "tabloom.refreshing && editorTextFocus && !editorReadonly && !inlineSuggestionVisible && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
+        "when": "!tabloom.hasEdit && tabloom.refreshing && editorTextFocus && !editorReadonly && !inlineSuggestionVisible && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
       },
       {
         "command": "tabloom.trigger",
@@ -343,7 +343,7 @@
       {
         "command": "tabloom.dismiss",
         "key": "escape",
-        "when": "editorTextFocus && tabloom.hasEdit && !inlineSuggestionVisible && !suggestWidgetVisible"
+        "when": "editorTextFocus && (tabloom.hasEdit || tabloom.chaining) && !suggestWidgetVisible"
       },
       {
         "command": "tabloom.acceptNextLine",
@@ -354,7 +354,7 @@
       {
         "command": "tabloom.review",
         "key": "tab",
-        "when": "tabloom.hasEdit && editorTextFocus && !editorReadonly && !inlineSuggestionVisible && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections && !tabloom.refreshing"
+        "when": "tabloom.hasEdit && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !editorTabMovesFocus && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections"
       }
     ]
   },

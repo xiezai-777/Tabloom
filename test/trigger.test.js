@@ -60,3 +60,33 @@ test("comment delimiters in quotes, CSS selectors, block comments and escapes", 
   ])
     assert.equal(cursorKind(s, l), k);
 });
+
+test("opening at file start or whitespace skips fallback, editing still triggers", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const doc = {
+    version: 1,
+    lineAt: (line) => ({ text: line ? "  " : "hello" }),
+  };
+  const active = { line: 0, character: 0 };
+  const editor = { document: doc, selection: { active, isEmpty: true } };
+  let calls = 0;
+  const events = triggers(
+    {
+      window: { activeTextEditor: editor },
+      workspace: { getConfiguration: () => ({ get: () => true }) },
+      commands: { executeCommand: () => calls++ },
+    },
+    [],
+    () => true,
+    () => 10,
+  );
+  events.schedule(editor, true);
+  t.mock.timers.tick(10);
+  active.line = 1;
+  events.schedule(editor, true);
+  t.mock.timers.tick(10);
+  assert.equal(calls, 0);
+  events.schedule(editor);
+  t.mock.timers.tick(10);
+  assert.equal(calls, 1);
+});

@@ -43,9 +43,11 @@ function installNext({
   auto,
   notify,
   effects,
+  suspend,
 }) {
   const w = v.window;
-  let pending, ctrl, timer, recent;
+  let pending, ctrl, timer, recent, applying, chaining;
+  reset.blocked = () => !!(pending || applying || chaining);
   let expiry, cancelFlash, predicting;
   const target = w.createTextEditorDecorationType({
     borderStyle: "dashed",
@@ -106,7 +108,14 @@ function installNext({
     expiry = setTimeout(reset, 15000);
   }
   reset.redraw = redraw;
+  function chain(value) {
+    if (!!value !== !!chaining)
+      void v.commands.executeCommand("setContext", "tabloom.chaining", !!value);
+    chaining = value;
+  }
   function reset() {
+    applying = undefined;
+    chain(false);
     clearTimeout(expiry);
     clearTimeout(predicting);
     predicting = undefined;
@@ -161,12 +170,40 @@ function installNext({
     }
     if (!editor.selection.active.isEqual(p.full.start)) return reset();
     reset();
-    if (!(await editor.edit((b) => b.replace(p.full, p.after))))
-      return w.showWarningMessage(tr("文档已变化，未应用建议"));
-    if (editor.document.version === p.version + 1)
+    applying = p;
+    try {
+      if (!(await editor.edit((b) => b.replace(p.full, p.after))))
+        return w.showWarningMessage(tr("文档已变化，未应用建议"));
+      if (
+        applying !== p ||
+        editor.document.version !== p.version + 1 ||
+        w.activeTextEditor !== editor
+      )
+        return;
       effects.flash(editor, p.inserted);
+      if (auto() && allowed(editor.document)) {
+        const visited = p.visited;
+        const delta = p.after.split("\n").length - p.before.split("\n").length;
+        if (delta) {
+          const shifted = [...visited].map((n) => (n > p.line ? n + delta : n));
+          visited.clear();
+          for (const n of shifted) visited.add(n);
+        }
+        p.after.split("\n").forEach((_, i) => visited.add(p.line + i));
+        recent = {
+          line: p.line,
+          inserted: p.after.slice(-180),
+          removedCharacters: p.before.length,
+        };
+        applying = undefined;
+        await predict(false, visited);
+      }
+    } finally {
+      if (applying === p) applying = undefined;
+    }
   }
-  async function predict(manual) {
+  async function predict(manual, visited) {
+    if (applying) return;
     if (manual && pending && valid(pending)) return review();
     const editor = w.activeTextEditor;
     if (!editor || !allowed(editor.document)) {
@@ -180,6 +217,7 @@ function installNext({
       cursor = pos.line;
     const change = recent;
     reset();
+    chain(visited);
     const lines = [];
     let budget = 6000;
     for (let d = 0; d < 41; d++) {
@@ -200,7 +238,7 @@ function installNext({
       lines,
     };
     const req = (ctrl = new AbortController());
-    if (manual) {
+    if (manual || visited) {
       predicting = setTimeout(() => {
         redraw();
         action.show();
@@ -226,7 +264,11 @@ function installNext({
         return;
       const edit = parseEdit(raw || "{}", ctx);
       notify?.("");
-      if (!edit) {
+      if (
+        !edit ||
+        (visited &&
+          edit.before.split("\n").some((_, i) => visited.has(edit.line + i)))
+      ) {
         if (manual) w.showInformationMessage(tr("没有可预测的下一处编辑"));
         return;
       }
@@ -251,6 +293,7 @@ function installNext({
       const span = (text) => block(text, start, text.length - tail);
       const changed = span(before);
       pending = {
+        visited: visited || new Set(),
         editor,
         version,
         ...edit,
@@ -258,6 +301,7 @@ function installNext({
         range: changed.isEmpty ? doc.lineAt(line - 1).range : changed,
         inserted: span(after),
       };
+      suspend?.();
       redraw();
       action.text = tr("$(arrow-right) 第 ") + edit.line + tr(" 行 · Tab 跳转");
       action.tooltip = tr("Tab 跳转，再按 Tab 应用，Esc 忽略");
@@ -275,6 +319,7 @@ function installNext({
       }
     } finally {
       if (ctrl === req) {
+        chain(false);
         clearTimeout(predicting);
         predicting = undefined;
         ctrl = null;
@@ -288,13 +333,27 @@ function installNext({
     original,
     action,
     v.workspace.onDidCloseTextDocument((doc) => {
-      if (pending?.editor.document === doc) reset();
+      if (
+        pending?.editor.document === doc ||
+        w.activeTextEditor?.document === doc
+      )
+        reset();
     }),
     w.onDidChangeActiveTextEditor(reset),
     v.workspace.onDidChangeTextDocument((e) => {
       if (
         !e.contentChanges.length ||
         w.activeTextEditor?.document !== e.document
+      )
+        return;
+      // editor.edit emits the change before its promise resolves. Do not
+      // schedule another idle prediction or a completion for this edit.
+      if (
+        applying &&
+        applying.editor.document === e.document &&
+        e.document.version === applying.version + 1 &&
+        e.contentChanges.length === 1 &&
+        e.contentChanges[0].text.replace(/\r\n/g, "\n") === applying.after
       )
         return;
       reset();

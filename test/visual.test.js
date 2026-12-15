@@ -95,3 +95,24 @@ test("typing, moving, switching, closing and disabling remove highlights immedia
     assert.equal(shown.size, 0);
   }
 });
+
+test("auto follows system motion changes while explicit preferences win", (t) => {
+  const { fx, settings, editor, shown } = fixture(t);
+  settings.reduceMotion = "auto";
+  fx.configure();
+  fx.flash(editor, {});
+  assert.equal(shown.size, 1);
+  fx.systemMotion(true);
+  assert.equal(shown.size, 0);
+  assert.equal(fx.motion, false);
+  fx.systemMotion(false);
+  assert.equal(fx.motion, true);
+  settings.reduceMotion = "off";
+  fx.configure();
+  fx.systemMotion(true);
+  assert.equal(fx.motion, true);
+  settings.reduceMotion = "on";
+  fx.configure();
+  fx.systemMotion(false);
+  assert.equal(fx.motion, false);
+});
