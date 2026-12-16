@@ -1,5 +1,6 @@
 test/**
 docs/**
+README.zh-CN.md
 .vscode/**
 .github/**
 *.vsix

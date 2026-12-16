@@ -396,6 +396,7 @@ async function complete(
   const allowAutoNoThink =
     p.protocol === "ollama" && (!opt.reasoning || opt.reasoning === "default");
   let reqOpt = opt;
+  let bill;
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (opt.symbolCurrent && !opt.symbolCurrent()) return "";
@@ -404,8 +405,12 @@ async function complete(
         allowAutoNoThink &&
         reqOpt.ollamaNoThink === undefined &&
         ollamaNoThink.has(modelKey);
+      const payload = build(p, reqOpt, ctx);
+      bill?.finish("", false);
+      controller.signal.throwIfAborted();
+      bill = opt.meter?.begin(p, opt.callKind || "inline", payload.body, opt.prices);
       const res = await fetch(deepSeekFimUrl(p, ctx) || p.url, {
-        ...build(p, reqOpt, ctx),
+        ...payload,
         signal: controller.signal,
       });
       if (!res.ok) {
@@ -437,6 +442,7 @@ async function complete(
           if (!event.trim()) continue;
           if (event.trim() === "[DONE]") break;
           const obj = JSON.parse(event);
+          bill?.observe(obj);
           if (
             obj.type === "response.completed" ||
             obj.type === "response.incomplete"
@@ -502,6 +508,7 @@ async function complete(
         }
       } else {
         const obj = await readJSON(res);
+        bill?.observe(obj);
         text = extract(obj);
         if (
           attempt === 0 &&
@@ -517,6 +524,7 @@ async function complete(
         }
       }
       if (retryWithoutThinking) continue;
+      bill?.finish(text, true);
       if (text) mark();
       if (ctx.task === "next-edit") return text;
       controller.signal.throwIfAborted();
@@ -543,6 +551,7 @@ async function complete(
     if (e instanceof TypeError) throw networkFailure(e);
     throw e;
   } finally {
+    bill?.finish("", false);
     clearTimeout(timer);
   }
 }

@@ -1,3 +1,16 @@
+# Tabloom 1.9.1
+
+- **下一处编辑**新增省钱、均衡、连续三档。自动预测关闭时仍可手动触发。原先开启自动预测的用户默认使用均衡，需要原有连锁行为可选连续。
+- **本次会话**按连接统计实际模型请求、重试、缓存命中、Token 和估算费用。支持自定义模型单价，未完成与未定价请求单列。
+- **TypeScript 项目上下文**支持从相对 `.js` 导入回退到 `.ts` 和 `.tsx` 源文件。
+- **演示与验证**更新两段原速实录、200 次模型响应计时与 Spring Framework、VS Code 本地项目测试。
+
+## English
+
+- Choose Economy, Balanced or Continuous for next edits. Existing opt-outs stay off. Automatic users start with Balanced and can select Continuous for chained edits.
+- See per-connection session counts for inline calls, next edits, tests, retries and cache hits. Set model prices to estimate costs in CNY.
+- Resolve TypeScript source files behind relative JavaScript imports. Added real-time demos and reproducible latency and project benchmarks.
+
 # Tabloom 1.9.0
 
 - **核心状态机显式结构重构（零行为变更）**：重构 `src/scheduler.js`、`src/next.js`、`src/symbols.js` 与 `src/inline.js`，将散落的闭包状态统一收拢为显式状态对象（`state` / `indexState`），拆出纯函数与具名阶段处理器并消除跨段单字母变量缩写，严格保留既有的并发安全、防闪烁冷却与原子 `Tab` 接受时序。

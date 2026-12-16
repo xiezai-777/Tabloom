@@ -104,7 +104,7 @@ Built-in adaptation starts from stable presets, waits for enough local samples, 
 
 - **代码块截断**：常规补全在空行处截断；注释生成代码（内置上限 16 行，输出预算保底 512 tokens）和完整/函数头块补全支持保留空行并在确认闭合时收尾。花括号语言追踪字符串与注释外的配对 `{}`；Python 仅在检测到退格到外层缩进或函数体顶层 `return`/`raise`/`pass` 时确认闭合，**绝不伪造闭合括号**。若用户显式限制了 `tabloom.maxLines`，始终严格遵守该上限。
 - **FIM 项目符号**：仅适用于受信任的本地 **Java、TypeScript、JavaScript、Python、Go 与 Rust** 项目。
-  - **Java / TypeScript / JavaScript**：解析相对导入、本地 `index` 以及授权后通过 `vscode.executeDefinitionProvider` 定位的 `@/`、`~/` 别名与部分再导出。
+  - **Java / TypeScript / JavaScript**：解析相对导入（TypeScript 的相对 `.js` 引用会依次尝试原文件、`.ts`、`.tsx`）、本地 `index` 以及授权后通过 `vscode.executeDefinitionProvider` 定位的 `@/`、`~/` 别名与部分再导出。
   - **Python / Go / Rust**：优先通过 VS Code 原生 LSP（`vscode.executeDefinitionProvider`、`vscode.executeTypeDefinitionProvider` 与 `vscode.executeDocumentSymbolProvider`）以 4 路有界并发获取**文件位置与行号范围**，无 LSP 时回退至确定性本地路径解析；**绝不读取或发送 Hover / 文档字符串等语言服务器文本**。每个目标文件均需先通过同工作区校验、软链接逃逸检测与敏感路径过滤后，再从本地源码中清洗提取公开/可见声明头（自动剥离函数体、默认值、Go 结构体标签、Rust 属性、字面量与私有成员），并在输出清洗阶段过滤各语言声明注释回声。
   - 始终跳过跨根软链接、虚拟环境与构建/依赖目录（`node_modules`、`vendor`、`target`、`venv`、`__pycache__`、`site-packages`、`dist`、`build` 等）以及敏感路径（`.env*`、私钥、`.git/config`、`settings.json` 等）。
 - **独立授权边界**：项目符号（按文件夹持久化在 VS Code 本地 `workspaceState`）与已打开文件跨文件片段（`tabloom.crossFile`）完全独立，开启其一不会自动开启另一项。仓库内 `.vscode/settings.json` 无法替用户开启 `symbolContext`、`crossFile`、`diagnostics`、`autoNext`、`usageHistory` 或清空 `excludedLanguages`。
@@ -120,7 +120,40 @@ Built-in adaptation starts from stable presets, waits for enough local samples, 
 
 ---
 
+## Next-edit modes
+
+| 面板 / Panel | 设置 / Settings | 行为 / Behavior |
+| --- | --- | --- |
+| 省钱 / Economy | `autoNext=false` | 仅手动预测，保留行内补全。Manual next edits only. Inline completion stays available. |
+| 均衡 / Balanced | `autoNext=true`, `nextPolicy=balanced` | 默认。一次替换至少两个字符且新文本至少两个字符，或一次插入至少六个字符且含括号、花括号、等号、冒号或换行时，停顿 1.6 秒后尝试预测。采纳后不追问。One prediction after a qualifying replacement or structural insertion, with no follow-up after acceptance. |
+| 连续 / Continuous | `autoNext=true`, `nextPolicy=continuous` | 普通编辑停顿或采纳后继续预测。Predict after ordinary edits or acceptance. |
+
+以上配置使用 `tabloom.` 前缀。普通注释、撤销、重做及不符合条件的编辑仍会被过滤。两个自动模式都可能产生额外请求。省钱模式也会为手动预测、行内补全和测试发送请求。启用自动预测的旧用户升级后默认使用均衡，可选连续恢复之前的行为。
+
+Use the `tabloom.` prefix for each setting. Automatic predictions may incur extra charges. Previously disabled predictions stay off. Existing automatic users start with Balanced.
+
 ## Metrics & 7-Day Local History
+
+### 模型请求和费用 / Model requests and cost
+
+- 每次向模型发出请求时按连接累计，包括行内补全、下一处编辑、连接测试、测速和这些操作的重试。模型列表查询不计入。缓存命中包括短期候选和继续输入时复用的剩余文本。百分比为命中次数除以命中次数与行内请求次数之和。行内空响应仅指服务商未返回非空文本。
+- 这些计数仅保留在当前扩展会话的内存中，删除连接时清除。请求未完成时可能已产生费用。未完成或无单价的请求不计入金额。有已定价成功请求且同时存在缺失项时，金额标为「部分」。满 10 次有单价的已完成请求后，明细显示每千次估算。
+- 输入和输出优先读服务商回报。缺少任一项时，缺少的部分按请求正文或已收到文本的 UTF-8 字节数除以 3 向上取整。提前截断、推理 Token、缓存写入、分时折扣和不同分词规则都会带来误差。
+- 2026-12-16 核对的 [DeepSeek 官方高峰单价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)仅用于官方端点。每百万 Token 依次按输入、输出、缓存输入计费，Flash 为 ¥2 / ¥8 / ¥0.04，V4 Pro 为 ¥9 / ¥27 / ¥0.30。请以服务商账单为准。
+- 「设置单价」打开用户设置。按实际路由的模型 ID 填人民币单价，第三项可省略，默认与输入同价。自定义单价覆盖内置单价，同名模型共用设置，修改仅影响后续请求。若本机模型无 API 费用，可填 `[0, 0]`。
+
+```json
+{
+  "tabloom.prices": {
+    "my-model": [2, 8, 0.04],
+    "local-model": [0, 0]
+  }
+}
+```
+
+Session counts include model calls for inline completion, next edits, tests, benchmarks and retries. Model listings are excluded. Local hit rate is hits divided by hits plus inline requests. Unpriced and unfinished calls are counted but excluded from cost. Partial totals are marked. Cost per 1,000 priced requests appears after ten priced completions. These counters live in memory, separately from optional history.
+
+Set `tabloom.prices` by exact routed model ID in CNY per million tokens, in the order input, output and optional cached input. Overrides apply to subsequent calls. The official DeepSeek endpoint uses peak Flash and V4 Pro rates by default. Missing token counts are approximated at three UTF-8 bytes per token. Actual bills can differ.
 
 ### 统计口径与七天本机历史（中文）
 

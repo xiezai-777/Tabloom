@@ -435,10 +435,15 @@ test("deny cross-root, links, ignored targets and reads while disabled or untrus
     (d) => d.fileName?.endsWith("deny.ts"),
   );
   const { root, ws, opt, idx } = c;
-  await fs.symlink(
-    path.join(root, "../escape.ts"),
-    path.join(root, "src/link.ts"),
-  );
+  if (process.platform === "win32") {
+    // Directory junctions exercise canonical paths without requiring Developer Mode.
+    const outside = path.join(root, "../outside");
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, "index.ts"), body);
+    await fs.symlink(outside, path.join(root, "src/link"), "junction");
+  } else {
+    await fs.symlink(path.join(root, "../escape.ts"), path.join(root, "src/link.ts"));
+  }
   ws.getWorkspaceFolder = (u) => ({
     uri: c.uri(
       u.fsPath.endsWith("nested.ts") ? path.join(root, "src/nested") : root,
@@ -703,7 +708,14 @@ test("linked root and internal links work without following links outside or int
     ["b", "node_modules/b.ts"],
     ["c", "../escape.ts"],
   ]) {
-    await fs.symlink(p.join(c.root, dest), p.join(c.root, "src", name + ".ts"));
+    if (process.platform === "win32") {
+      const target = p.join(c.root, dest, "..", "junction-" + name);
+      await fs.mkdir(target);
+      await fs.writeFile(p.join(target, "index.ts"), src);
+      await fs.symlink(target, p.join(c.root, "src", name), "junction");
+    } else {
+      await fs.symlink(p.join(c.root, dest), p.join(c.root, "src", name + ".ts"));
+    }
   }
   c.doc.uri = c.uri(p.join(linked, "src/app.ts"));
   c.ws.getWorkspaceFolder = () => ({ uri: c.uri(linked) });
@@ -714,7 +726,7 @@ test("linked root and internal links work without following links outside or int
   );
   assert.deepEqual(
     open.mock.calls.map((x) => x.arguments[0]),
-    [p.join(c.root, "src/real.ts")],
+    [p.join(c.root, process.platform === "win32" ? "src/junction-a/index.ts" : "src/real.ts")],
   );
 });
 test("local alias and barrel use only verified definition locations, never provider text", async (t) => {
@@ -830,4 +842,18 @@ test("only the granted root installs a watcher and switching back rewarms", asyn
   c.opt.symbolContext = true;
   c.listeners.switch();
   assert.equal(create.mock.callCount(), 2);
+});
+
+test("TypeScript ESM .js specifiers resolve source files with exact JS precedence", async (t) => {
+  const c = await project(t, "typescript",
+    "import { cost } from './prices.js'; import { tax } from './tax.js'; tax(); cost(",
+    {
+      "src/prices.ts": "export function cost(total: number) {}",
+      "src/tax.js": "export function tax(actual) {}",
+      "src/tax.ts": "export function tax(shadow: number) {}",
+    });
+  const text = render((await c.warm()).symbols);
+  assert.match(text, /cost\(total: number\)/);
+  assert.match(text, /tax\(actual\)/);
+  assert.doesNotMatch(text, /shadow/);
 });

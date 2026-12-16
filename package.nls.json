@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · Custom Code Completion",
-  "summary": "Pure-Tab code completion for VS Code: zero runtime dependencies, strict security isolation, bring your own API or local Ollama. Inline FIM, next-edit previews, and per-folder LSP project symbols.",
+  "summary": "Bring your API or local Ollama. Stream inline code, preview related edits and track model requests and estimated cost.",
   "tabloom.setup": "Tabloom: Quick Setup",
   "tabloom.projectSymbols": "Tabloom: Manage Project Authorization",
   "tabloom.menu": "Tabloom: Completion Menu",
@@ -32,7 +32,7 @@
   "tabloom.visualEffects.description": "Show insertion highlights, loading indicators and latency feedback. Respects reduced motion.",
   "tabloom.stream.description": "Stream suggestions and stop at the line limit.",
   "tabloom.excludedLanguages.description": "Exclude these VS Code language IDs from requests.",
-  "tabloom.autoNext.description": "Predict once after 1.6 seconds idle or after applying a suggestion. Charges may apply. Confirm each edit separately.",
+  "tabloom.autoNext.description": "Allow automatic next edits after 1.6 s idle. Extra model calls may cost money.",
   "tabloom.symbolContext.description": "Read related local source files in the same workspace folder, including unopened files, and send visible declarations to the current FIM model.",
   "tabloom.crossFile.description": "Include up to 1,600 characters from two open files in the same workspace and language. Excludes native FIM.",
   "tabloom.style.description": "Infer indent, braces, quotes, semicolons and naming locally. Only style hints are sent.",
@@ -41,5 +41,7 @@
   "tabloom.diagnostics.description": "Include up to three nearby warnings or errors. May include paths and code.",
   "tabloom.systemPrompt.description": "System prompt for regular Chat completions. Leave blank for the default.",
   "tabloom.finishBlock.description": "Allow up to four extra lines to finish a generated brace or Python block. Never invent delimiters.",
-  "tabloom.usageHistory.description": "Keep seven days of local aggregate statistics. Turning this off clears history."
+  "tabloom.usageHistory.description": "Keep seven days of local aggregate statistics. Turning this off clears history.",
+  "tabloom.nextPolicy.description": "Balanced predicts after replacements or structural edits. Continuous also predicts after ordinary edits and accepted predictions.",
+  "tabloom.prices.description": "CNY per million tokens by exact model ID. Use [input, output, cached input]. The last price is optional. Example: {\"my-model\":[2,8,0.04]}."
 }

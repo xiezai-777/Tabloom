@@ -128,6 +128,8 @@ function dashboard(api) {
             update("init");
             return send("notice", { text: tr("已恢复智能默认设置") });
           }
+          case "openPrices":
+            return api.openPrices?.();
           case "openSettings":
             await api.openSettings?.();
             return;
@@ -187,7 +189,7 @@ function dashboard(api) {
               const result = await api.requests.run(old.id, ctrl, () =>
                 require("./latency").benchmark(
                   old,
-                  api.options(),
+                  { ...api.options(), meter: api.meter, callKind: "checks" },
                   ctrl.signal,
                   (done) => reply({ done }),
                 ),
@@ -196,6 +198,7 @@ function dashboard(api) {
             } finally {
               if (ctrl.signal.aborted) reply({ cancelled: true });
               if (speed === ctrl) speed = undefined;
+              update();
             }
             return;
           }

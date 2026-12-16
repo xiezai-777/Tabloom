@@ -16,6 +16,7 @@ async function activate(context) {
 
   const { measurements, nextEditProfile } = require("./services");
   const metrics = measurements();
+  const meter = require("./meter").createMeter();
   let panel, resetNext;
   const history = require("./history").history(globalState);
   const usage = require("./usage").usage(history, () => panel?.update());
@@ -28,6 +29,7 @@ async function activate(context) {
     refresh: () => conflicts.refresh(),
     removed: (id) => {
       void history.clear(id);
+      meter.remove(id);
       metrics.clear();
       usage.clear();
       adaptive?.reset(id);
@@ -103,7 +105,7 @@ async function activate(context) {
   async function run(p, opt, ctx, ctrl) {
     try {
       return await requests.run(p.id, ctrl, () =>
-        metrics.run(p, opt, ctx, ctrl),
+        metrics.run(p, { ...opt, meter }, ctx, ctrl),
       );
     } finally {
       ui.render();
@@ -119,6 +121,7 @@ async function activate(context) {
   require("./motion").desktopMotion(v, context, systemMotion);
   register("projectSymbols", access.manage);
   panel = require("./panel").dashboard({
+    meter,
     projectSymbols: access.manage,
     projectStatus: access.status,
     setProjectAccess: access.setFolder,
@@ -131,6 +134,7 @@ async function activate(context) {
     failure: () => ui.failure,
     stats: (p) => ({
       ...metrics.get(p),
+      meter: meter.snapshot(p.id),
       usage: usage.snapshot(p),
       today: history.today(p) || usage.today(p),
       history: history.summary(p),
@@ -155,6 +159,7 @@ async function activate(context) {
     remove,
     select,
     test: (p) => actions.test(p),
+    openPrices: () => commands.executeCommand("workbench.action.openSettings", "@id:tabloom.prices"),
     openSettings: () =>
       commands.executeCommand(
         "workbench.action.openSettings",
@@ -241,6 +246,7 @@ async function activate(context) {
       const opt = options();
       const editOptions = {
         ...opt,
+        callKind: "next",
         maxTokens: Math.max(opt.maxTokens ?? 96, 512),
         timeout: timeoutSec ?? resolveNextTimeout(false),
         onFirst,
@@ -248,6 +254,7 @@ async function activate(context) {
       return run(nextEditProfile(conn.profile), editOptions, ctx, ctrl);
     },
     auto: () => options().autoNext,
+    balanced: () => options().nextPolicy === "balanced",
     suspend: () => completion.suspend(),
     notify: (msg) => {
       ui.failure = msg;
@@ -257,6 +264,7 @@ async function activate(context) {
   const completion = require("./scheduler").scheduler(v, subscriptions, {
     blocked: () => resetNext?.blocked?.(),
     usage,
+    meter,
     conn,
     symbols,
     memory,

@@ -152,6 +152,7 @@ function scheduler(
     blocked,
     conn,
     usage,
+    meter,
     memory,
     symbols,
     completed,
@@ -343,6 +344,7 @@ function scheduler(
           return [];
         }
       }
+      if (texts) meter?.hit(profile.id);
       if (!texts) {
         if (auto) {
           await sleep(

@@ -29,6 +29,8 @@ const SETTING_KEYS = [
   "excludedLanguages",
   "auto",
   "autoNext",
+  "nextPolicy",
+  "prices",
   "crossFile",
   "symbolContext",
   "style",

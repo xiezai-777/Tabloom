@@ -139,7 +139,7 @@ function commandsFor(
     try {
       const result = await run(
         p,
-        options(),
+        { ...options(), callKind: "checks" },
         {
           language: "javascript",
           prefix: "function add(a, b) {\n  return ",

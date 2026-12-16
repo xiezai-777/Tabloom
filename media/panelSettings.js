@@ -139,7 +139,10 @@ function renderConflicts({ linked, found, status, others }) {
 
 function syncPrefsToForm(prefs) {
   currentPrefs = prefs || {};
-  $("autoNext").checked = Boolean(prefs.autoNext);
+  const policy = !prefs.autoNext ? "economy" :
+    prefs.nextPolicy === "continuous" ? "continuous" : "balanced";
+  for (const key of ["economy", "balanced", "continuous"])
+    $(key).setAttribute("aria-pressed", String(policy === key));
   $("usageHistory").checked = Boolean(prefs.usageHistory);
   for (const fieldId of ADVANCED_FIELDS) {
     if (dirtyAdvanced.has(fieldId)) continue;
@@ -221,9 +224,11 @@ $("openReset").onclick = () => {
   post("resetPreview");
 };
 
-$("autoNext").onchange = () => {
-  post("prefs", { autoNext: $("autoNext").checked });
-};
+$("economy").onclick = () => post("prefs", { autoNext: false });
+for (const nextPolicy of ["balanced", "continuous"]) {
+  $(nextPolicy).onclick = () => post("prefs", { nextPolicy, autoNext: true });
+}
+$("openPrices").onclick = () => post("openPrices");
 $("usageHistory").onchange = () => {
   post("prefs", { usageHistory: $("usageHistory").checked });
 };

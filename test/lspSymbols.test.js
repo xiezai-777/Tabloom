@@ -571,12 +571,14 @@ test("opt-in consent prompt filters stdlib and triggers for local Python, Go, an
   }
 });
 
-test("1.9.0 keeps configuration trimmed to 21 settings", () => {
+test("1.9.1 adds only the prediction policy and model prices", () => {
   const pkg = require("../package.json");
-  assert.equal(pkg.version, "1.9.0");
+  assert.equal(pkg.version, "1.9.1");
+  for (const key of ["nextPolicy", "prices"])
+    assert.equal(pkg.contributes.configuration.properties["tabloom." + key].scope, "application");
   assert.equal(
     Object.keys(pkg.contributes.configuration.properties).length,
-    21,
+    23,
   );
 });
 

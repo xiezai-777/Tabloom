@@ -75,9 +75,36 @@ function formatLatency(s) {
   return s.avg + " ms";
 }
 
+function renderMeter(m) {
+  $("meterBox").hidden = !m;
+  if (!m) return;
+  const count = m.inline + m.next + m.checks;
+  const priced = m.reported + m.estimated - m.unpriced;
+  $("meterCount").textContent = String(count);
+  const lookups = m.cache + m.inline;
+  $("meterHits").textContent = String(m.cache) +
+    (lookups ? " · " + Math.round(100 * m.cache / lookups) + "%" : "");
+  $("meterCost").textContent = priced
+    ? (m.unpriced || m.incomplete ? tr("部分 ") : "") +
+      (m.cost > 0 && m.cost < 0.0001 ? "<¥0.0001" : "≈¥" + m.cost.toFixed(4))
+    : m.unpriced ? tr("未定价") : "—";
+  $("meterSplit").textContent = [
+    tr("行内补全 ") + m.inline, tr("下一处编辑 ") + m.next,
+    tr("连接测试与测速 ") + m.checks, tr("未完成 ") + m.incomplete,
+    tr("未定价 ") + m.unpriced,
+  ].join(" · ");
+  $("meterTokens").textContent = [
+    tr("输入 / 输出 Token ") + m.input + " / " + m.output,
+    tr("其中缓存输入 ") + m.cached, tr("服务商回报 ") + m.reported,
+    tr("本地估算 ") + m.estimated, tr("行内空响应 ") + (m.empty || 0),
+    ...(priced >= 10 ? [tr("每千次已定价请求约 ¥") + (1000 * m.cost / priced).toFixed(3)] : []),
+  ].join(" · ");
+}
+
 function renderStats(item) {
   $("stats").replaceChildren();
   const s = item?.stats;
+  renderMeter(s?.meter);
   const u = s?.usage;
   const today = s?.today || u || { ready: 0, accepted: 0, chars: 0 };
 

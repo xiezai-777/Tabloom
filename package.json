@@ -4,7 +4,7 @@
   "description": "%summary%",
   "publisher": "xieshzai233",
   "license": "MIT",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "engines": {
     "vscode": "^1.96.0",
     "node": ">=22.0.0"
@@ -265,6 +265,25 @@
           "default": true,
           "scope": "application",
           "description": "%tabloom.autoNext.description%"
+        },
+        "tabloom.nextPolicy": {
+          "type": "string",
+          "enum": ["balanced", "continuous"],
+          "default": "balanced",
+          "scope": "application",
+          "description": "%tabloom.nextPolicy.description%"
+        },
+        "tabloom.prices": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 3,
+            "items": { "type": "number", "minimum": 0, "maximum": 1000000000 }
+          },
+          "scope": "application",
+          "description": "%tabloom.prices.description%"
         },
         "tabloom.crossFile": {
           "type": "boolean",

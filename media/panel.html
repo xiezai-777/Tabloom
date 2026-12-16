@@ -144,10 +144,18 @@
 <button type="button" id="openReset" class="link">{{恢复智能默认}}</button>
 </div>
 </div>
-<label class="settingCheck" title="{{编辑停顿或应用建议后额外预测一次，可能产生费用。每处需按 Tab 确认，关闭后仍可使用普通补全。}}">
-<input type="checkbox" id="autoNext">
-<span><strong>{{下一处编辑预测}}</strong> <em>{{额外请求}}</em><small>{{停顿后预测下一处改动，可能计费}}</small></span>
-</label>
+<div class="row"><h2>{{下一处编辑预测}}</h2><small>{{自动预测会额外请求模型，可能计费}}</small></div>
+<div class="styleGroup" role="group" aria-label="{{下一处编辑预测}}">
+<button type="button" id="economy" class="styleCard" aria-pressed="false">
+<strong>{{省钱}}</strong><small>{{仅手动预测，保留普通补全}}</small>
+</button>
+<button type="button" id="balanced" class="styleCard" aria-pressed="false">
+<strong>{{均衡}}</strong><small>{{替换或结构性修改后预测一次}}</small>
+</button>
+<button type="button" id="continuous" class="styleCard" aria-pressed="false">
+<strong>{{连续}}</strong><small>{{普通编辑和采纳后也会预测}}</small>
+</button>
+</div>
 </section>
 
 <section id="projectCard" class="section">
@@ -181,6 +189,19 @@
 <div><small>{{今日采纳}}</small><strong id="todayAccepted">0</strong></div>
 <div><small>{{采纳率}}</small><strong id="todayRate">{{暂无数据}}</strong></div>
 <div><small>{{节省输入}}</small><strong id="todayChars">0 {{字}}</strong></div>
+</div>
+<div id="meterBox" hidden>
+<div class="row"><h3>{{本次会话 · 模型请求}}</h3><button type="button" id="openPrices" class="link">{{设置单价}}</button></div>
+<div class="todayGrid">
+<div><small>{{请求总数}}</small><strong id="meterCount">0</strong></div>
+<div><small>{{本地缓存命中}}</small><strong id="meterHits">0</strong></div>
+<div><small>{{估算费用}}</small><strong id="meterCost">—</strong></div>
+</div>
+<p class="caption" id="meterSplit"></p>
+<details class="twistie"><summary><i data-i="right"></i>{{费用明细}}</summary>
+<p class="caption" id="meterTokens"></p>
+<p class="caption">{{优先采用服务商用量，缺失时按字节估算。未完成和未定价的请求不计入金额。DeepSeek 官方 Flash 和 V4 Pro 默认按高峰价计算，实际费用以账单为准。}}</p>
+</details>
 </div>
 <details id="statsDetails" class="twistie">
 <summary><i data-i="right"></i>{{历史图表与统计}}</summary>

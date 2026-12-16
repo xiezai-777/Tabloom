@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · 自定义代码补全",
-  "summary": "专注纯 Tab 体验的 VS Code 代码补全：零运行时依赖、安全隔离默认保守，自带 API 或本机 Ollama。支持流式 FIM、下一处编辑与按项目授权的多语言 LSP 符号上下文。",
+  "summary": "用自己的 API 或本机 Ollama 补全代码。按 Tab 接受灰字、预览下一处修改，随时查看请求量和估算费用。",
   "tabloom.setup": "Tabloom: 快速配置单个连接 (Setup)",
   "tabloom.projectSymbols": "Tabloom: 管理项目授权",
   "tabloom.menu": "Tabloom: 补全菜单 (Menu)",
@@ -32,7 +32,7 @@
   "tabloom.visualEffects.description": "显示补全插入高亮、请求状态、延迟颜色、下一处编辑标记和面板动效。遵循工作台的减少动态效果设置。",
   "tabloom.stream.description": "接收 SSE 流，达到行数限制时提前结束。",
   "tabloom.excludedLanguages.description": "不发送的 VS Code 语言 ID。",
-  "tabloom.autoNext.description": "编辑停顿 1.6 秒或应用建议后，额外预测一次，可能计费。每处都需手动确认。",
+  "tabloom.autoNext.description": "允许停顿 1.6 秒后预测下一处编辑，可能额外计费。",
   "tabloom.symbolContext.description": "读取同一工作区文件夹中相关的本地源文件（包括未打开的文件），将公开或可见的声明签名发送给当前 FIM 模型。",
   "tabloom.crossFile.description": "附加同工作区已打开的同语言文件片段，最多两段，总计 1600 字符。",
   "tabloom.style.description": "本地分析当前文件和同工作区已打开的同语言文件，只附加风格特征。",
@@ -41,5 +41,7 @@
   "tabloom.diagnostics.description": "附加附近最多三条错误或警告摘要，可能包含代码和路径。",
   "tabloom.systemPrompt.description": "补全系统提示词，留空使用默认值。",
   "tabloom.finishBlock.description": "注释生成时允许额外读取最多 4 行，保留已有闭合行或 Python 缩进块。不会自动补括号。",
-  "tabloom.usageHistory.description": "在本机保留最近七天匿名汇总统计。关闭后清除历史。"
+  "tabloom.usageHistory.description": "在本机保留最近七天匿名汇总统计。关闭后清除历史。",
+  "tabloom.nextPolicy.description": "均衡仅在替换或结构性编辑后预测。连续还会在普通编辑和采纳预测后继续请求。",
+  "tabloom.prices.description": "按模型 ID 设置每百万 Token 人民币单价，依次为输入、输出、缓存输入（可选）。例如 {\"my-model\":[2,8,0.04]}。"
 }

@@ -146,6 +146,8 @@ test("checked-in workspace settings cannot expand authorization or remove exclus
       diagnostics: true,
       prefetch: true,
       autoNext: true,
+      prices: { fixture:[10,100] },
+      nextPolicy: "continuous",
       usageHistory: true,
       excludedLanguages: [],
     },
@@ -159,6 +161,8 @@ test("checked-in workspace settings cannot expand authorization or remove exclus
   assert.equal(opt.prefetch, undefined);
   assert.equal(opt.autoNext, false);
   assert.equal(opt.usageHistory, false);
+  assert.deepEqual(opt.prices, {});
+  assert.equal(opt.nextPolicy, "balanced");
   assert.deepEqual(opt.excludedLanguages, ["plaintext", "log"]);
 });
 
@@ -325,7 +329,7 @@ test("1.8.2 removes prefetch, candidates and legacy learning from adaptive and m
   assert.equal(adaptive.allowPrefetch, undefined);
   assert.equal(adaptive.recordPrefetch, undefined);
   const props = Object.keys(manifest.contributes.configuration.properties);
-  assert.equal(props.length, 21);
+  assert.equal(props.length, 23);
   for (const removed of [
     "candidates",
     "prefetch",

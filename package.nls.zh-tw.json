@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · 自訂程式碼補全",
-  "summary": "專注純 Tab 體驗的 VS Code 程式碼補全：零執行期相依、安全隔離預設保守，自帶 API 或本機 Ollama。支援串流 FIM、下一處編輯與按專案授權的多語言 LSP 符號上下文。",
+  "summary": "用自己的 API 或本機 Ollama 補全程式碼。按 Tab 接受建議、預覽下一處修改，隨時查看請求量與估算費用。",
   "tabloom.setup": "Tabloom: 快速設定單一連線 (Setup)",
   "tabloom.projectSymbols": "Tabloom: 管理專案授權",
   "tabloom.menu": "Tabloom: 補全選單 (Menu)",
@@ -32,7 +32,7 @@
   "tabloom.visualEffects.description": "顯示補全插入高亮、請求狀態、延遲顏色、下一處編輯標記和面板動效。遵循工作台的減少動態效果設定。",
   "tabloom.stream.description": "接收 SSE 串流，達到行數限制時提前結束。",
   "tabloom.excludedLanguages.description": "不傳送的 VS Code 語言 ID。",
-  "tabloom.autoNext.description": "編輯停頓 1.6 秒或套用建議後，額外預測一次，可能計費。每處都需手動確認。",
+  "tabloom.autoNext.description": "允許停頓 1.6 秒後預測下一處編輯，可能額外計費。",
   "tabloom.symbolContext.description": "讀取同一工作區資料夾內相關的本機原始碼（包含未開啟的檔案），將可見的宣告簽章傳送至目前的 FIM 模型。",
   "tabloom.crossFile.description": "附加同工作區已開啟的同語言檔案片段，最多兩段，總計 1600 字元。",
   "tabloom.style.description": "本機分析目前檔案與同工作區已開啟的同語言檔案，只附加風格特徵。",
@@ -41,5 +41,7 @@
   "tabloom.diagnostics.description": "附加附近最多三條錯誤或警告摘要，可能包含程式碼與路徑。",
   "tabloom.systemPrompt.description": "補全系統提示詞，留空使用預設值。",
   "tabloom.finishBlock.description": "註解產生時允許額外讀取最多 4 行，保留已有閉合行或 Python 縮排區塊。不會自動補括號。",
-  "tabloom.usageHistory.description": "在本機保留最近七天匿名彙總統計。關閉後清除歷史。"
+  "tabloom.usageHistory.description": "在本機保留最近七天匿名彙總統計。關閉後清除歷史。",
+  "tabloom.nextPolicy.description": "均衡僅在取代或結構性編輯後預測。連續還會在一般編輯和採納預測後繼續請求。",
+  "tabloom.prices.description": "依模型 ID 設定每百萬 Token 人民幣單價，依序為輸入、輸出、快取輸入（選填）。例如 {\"my-model\":[2,8,0.04]}。"
 }

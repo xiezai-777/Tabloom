@@ -413,3 +413,30 @@ test("1.7.0 style switch, custom banner, reset preview, ready banner, empty metr
   context.window.message({ data: { type: "connected", id: "p1", model: "deepseek-flash" } });
   assert.equal(field("readyBanner").hidden, false);
 });
+
+test("economy stops auto requests without changing manual completion, meter labels partial costs", () => {
+  const {field, messages, context} = panel();
+  context.window.message({data: {
+    type:"init", active:"p", prefs:{autoNext:true, nextPolicy:"balanced"},
+    profiles:[{id:"p",name:"Demo",protocol:"chat",model:"demo",mode:"fim",base:"https://example.com",stats:{
+      meter:{inline:3, next:2, checks:1, cache:4, reported:3, estimated:1, incomplete:2,
+        unpriced:1, input:80, cached:3, output:19, cost:0.007}
+    }}]
+  }});
+  assert.equal(field("meterCount").textContent,"6");
+  assert.equal(field("meterHits").textContent,"4 · 57%");
+  assert.match(field("meterCost").textContent,/部分 .*0.0070/);
+  assert.equal(field("balanced").getAttribute("aria-pressed"),"true");
+  const stats = {meter:{inline:12,next:0,checks:0,cache:0,reported:10,estimated:2,
+    unpriced:2,incomplete:0,cost:0.015,input:123,output:45,cached:1,empty:1}};
+  context.window.message({data:{type:"update",active:"p",profiles:[{
+    id:"p",name:"Demo",protocol:"chat",model:"demo",mode:"fim",stats
+  }]}});
+  assert.match(field("meterTokens").textContent,/每千次已定价请求约 ¥1.500/);
+  field("economy").onclick();
+  assert.deepEqual({...messages.at(-1).data},{autoNext:false});
+  field("continuous").onclick();
+  assert.deepEqual({...messages.at(-1).data},{autoNext:true,nextPolicy:"continuous"});
+  field("balanced").onclick();
+  assert.deepEqual({...messages.at(-1).data},{autoNext:true,nextPolicy:"balanced"});
+});

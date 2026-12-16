@@ -48,6 +48,11 @@ function candidates(file, info, ref) {
   }
   if (ref.path.includes("//")) return [];
   const targetPath = path.resolve(base, ref.path);
+  // A TypeScript ESM import may name the emitted .js file.
+  if (/\.tsx?$/.test(file) && targetPath.endsWith(".js")) {
+    const stem = targetPath.slice(0, -3);
+    return [targetPath, stem + ".ts", stem + ".tsx"];
+  }
   if (/\.[jt]sx?$/.test(targetPath)) return [targetPath];
   const exts = [".ts", ".tsx", ".js", ".jsx"];
   return [targetPath, path.join(targetPath, "index")].flatMap((stem) =>

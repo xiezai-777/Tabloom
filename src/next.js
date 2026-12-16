@@ -47,6 +47,16 @@ function shouldAutoPredict(doc, change) {
   return true;
 }
 
+// Balanced mode waits for a replacement or a structural edit; no idle
+// requests for a single typed character or a small deletion.
+function significantChange(change) {
+  const code = change.text.trim();
+  return (
+    (change.rangeLength >= 2 && code.length >= 2) ||
+    (code.length >= 6 && /[{}()=:\n]/.test(code))
+  );
+}
+
 async function requestEdit(run, ctx, parent, timeoutSeconds = 3) {
   for (let attempt = 0; attempt < 2; attempt++) {
     parent.signal.throwIfAborted();
@@ -206,6 +216,7 @@ function installNext({
   allowed,
   run,
   auto,
+  balanced = () => false,
   timeout,
   notify,
   effects,
@@ -408,7 +419,7 @@ function installNext({
         return;
       }
       effects.flash(editor, proposal.inserted);
-      if (auto() && allowed(editor.document)) {
+      if (auto() && !balanced() && allowed(editor.document)) {
         const visited = proposal.visited;
         updateVisitedLines(visited, proposal.line, proposal.before, proposal.after);
         state.recentChange = {
@@ -568,7 +579,12 @@ function installNext({
         inserted: lastChange.text.slice(-180),
         removedCharacters: lastChange.rangeLength,
       };
-      if (auto() && !event.reason && shouldAutoPredict(event.document, lastChange)) {
+      if (
+        auto() &&
+        !event.reason &&
+        shouldAutoPredict(event.document, lastChange) &&
+        (!balanced() || significantChange(lastChange))
+      ) {
         state.idleTimer = setTimeout(() => predict(false), 1600);
       }
     }),
@@ -607,4 +623,5 @@ module.exports = {
   requestEdit,
   nextEditTimeout,
   shouldAutoPredict,
+  significantChange,
 };
