@@ -4,6 +4,14 @@
 
 [English](README.md) · [安装扩展](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [下载 VSIX](https://github.com/xiezai-777/Tabloom/releases) · [高级设置](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md) · [反馈问题](https://github.com/xiezai-777/Tabloom/issues)
 
+> [!TIP]
+> **想让补全更快，怎么选模型？**
+>
+> - **云端 API**：优先选择 **DeepSeek V4.1 Flash**（`deepseek-flash`）这类 Flash 模型。
+> - **本地部署**：推荐 **Qwen2.5-Coder 3B**（Ollama 中填写 `qwen2.5-coder:3b`）。
+>
+> 无论使用云端 API 还是本地部署，如果更看重补全速度，建议尽量避开参数量过大的模型。较小的模型通常能更快给出建议。
+
 写到 `return orders.`，Tabloom 根据函数名和订单类型补出筛选条件。灰字还在生成时，按 `Tab` 就能接受当前看到的部分。
 
 ![在 paidOrders 函数中补全筛选已支付订单的条件](.github/demos/tabloom-inline.gif)

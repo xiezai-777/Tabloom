@@ -4,6 +4,14 @@
 
 [简体中文](README.zh-CN.md) · [Install from Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [Download VSIX](https://github.com/xiezai-777/Tabloom/releases) · [Advanced settings](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md) · [Report an issue](https://github.com/xiezai-777/Tabloom/issues)
 
+> [!TIP]
+> **Choosing a model for faster completions**
+>
+> - **Cloud API** — Try a Flash model such as **DeepSeek V4.1 Flash** (`deepseek-flash`).
+> - **Local deployment** — Start with **Qwen2.5-Coder 3B** (`qwen2.5-coder:3b` in Ollama).
+>
+> For lower latency, avoid very large models both locally and in the cloud. Smaller models often respond faster as you type.
+
 Type `return orders.` inside `paidOrders`. Tabloom uses the function name and the order type to suggest a filter for paid orders. Press `Tab` while the suggestion is still streaming to accept exactly what you see.
 
 ![Tabloom completes the filter for paid orders in TypeScript](.github/demos/tabloom-inline.gif)
