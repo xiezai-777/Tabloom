@@ -83,6 +83,10 @@ Automatic predictions may incur extra charges. If you previously turned them off
 
 ## 💡 Frequently asked questions
 
+**How do I avoid competing Tab suggestions in Cursor or Windsurf?**
+
+Tabloom defaults to manual completion and manual next edits in these editors. Existing user settings still apply. To use Tabloom automatically, turn off the editor’s built-in completions first, then enable automatic completion or next edits in Tabloom.
+
 **Can I keep Copilot Chat?**
 
 Yes. Go to **Advanced settings → Other extensions** and enable **Link Copilot**. Tabloom pauses Copilot suggestions while it runs and leaves chat available.
@@ -94,3 +98,9 @@ Try triggering a completion manually. If nothing appears, open VS Code’s **Out
 **What if FIM returns HTTP 400 or 404?**
 
 Check that both the model and the endpoint support FIM. If your provider only offers a chat endpoint, switch to **Chat** mode.
+
+## Feedback
+
+Tabloom is new, and feedback from everyday use helps the most right now.
+If a suggestion was wrong, slow, or missing, please [open an issue](https://github.com/xiezai-777/Tabloom/issues/new/choose). Your provider, model, and editor version help us investigate.
+Please leave out API keys and private code.

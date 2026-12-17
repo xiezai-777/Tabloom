@@ -571,9 +571,9 @@ test("opt-in consent prompt filters stdlib and triggers for local Python, Go, an
   }
 });
 
-test("1.9.1 adds only the prediction policy and model prices", () => {
+test("1.9.2 keeps the prediction policy and model prices settings", () => {
   const pkg = require("../package.json");
-  assert.equal(pkg.version, "1.9.1");
+  assert.equal(pkg.version, "1.9.2");
   for (const key of ["nextPolicy", "prices"])
     assert.equal(pkg.contributes.configuration.properties["tabloom." + key].scope, "application");
   assert.equal(

@@ -129,7 +129,8 @@ function renderProject() {
   }
 }
 
-function renderConflicts({ linked, found, status, others }) {
+function renderConflicts({ linked, found, status, others, nativeCompletion }) {
+  $("nativeCompletion").hidden = !nativeCompletion;
   $("copilotLink").checked = linked;
   $("copilotLink").disabled = !found && !linked;
   $("copilotStatus").textContent = status;

@@ -376,3 +376,24 @@ test("command palette shows exactly 5 primary commands while preserving all 17 I
     assert(keyCommands.has(required), "missing keybinding for " + required);
   }
 });
+
+test("Cursor and Windsurf default to manual suggestions and respect independent user choices", async () => {
+  for (const env of [{ appName: "Cursor" }, { appName: "Windsurf - Next" }, { uriScheme: "cursor-insiders" }, { uriScheme: "windsurf" }]) {
+    const { ws, updates } = makeWorkspace({}, { auto: true, autoNext: true });
+    const api = settings({ env, ConfigurationTarget: { Global: 1 } }, ws);
+    const flags = () => {
+      const { auto, autoNext } = api.options();
+      return [auto, autoNext];
+    };
+    assert.deepEqual(flags(), [false, false]);
+    assert.deepEqual(updates, []);
+    await api.prefs({ auto: true });
+    assert.deepEqual(flags(), [true, false]);
+    await api.prefs({ auto: false, autoNext: true });
+    assert.deepEqual(flags(), [false, true]);
+  }
+  const { ws } = makeWorkspace();
+  const defaults = settings({ env: { appName: "Visual Studio Code" } }, ws).options();
+  assert.equal(defaults.auto, true);
+  assert.equal(defaults.autoNext, true);
+});

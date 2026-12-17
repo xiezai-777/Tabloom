@@ -173,7 +173,7 @@ test("legacy chat gateway uses per-connection compatibility mode", () => {
   assert.equal(plain.max_tokens, undefined);
   assert.equal(plain.max_completion_tokens, 128);
 });
-async function fixture(t, outputs, protocol = "responses", initial) {
+async function fixture(t, outputs, protocol = "responses", initial, env) {
   const called = [];
   let dashboard, status, nextEdit;
   let requests = 0,
@@ -199,6 +199,7 @@ async function fixture(t, outputs, protocol = "responses", initial) {
     "fake",
   ];
   const vscode = {
+    env,
     commands: {
       registerCommand: (id, fn) => {
         commands[id] = fn;
@@ -929,4 +930,20 @@ test("FIM suppresses comment previews until code arrives and drops comment-only 
     assert.equal(output, stream ? "// one\n/* two */\nrun();" : "");
   }
   assert.deepEqual(seen, ["// one\n/* two */\nrun();"]);
+});
+
+test("native Tab editors skip automatic HTTP requests but allow manual completion", async (t) => {
+  for (const appName of ["Cursor", "Windsurf"]) {
+    const fx = await fixture(t, undefined, "responses", undefined, { appName, uiKind: 1 });
+    assert.deepEqual(await fx.ask(), []);
+    assert.equal(fx.requests, 0);
+    const items = await fx.provider.provideInlineCompletionItems(
+      fx.doc,
+      7,
+      { triggerKind: 0 },
+      { onCancellationRequested: () => ({ dispose() {} }) },
+    );
+    assert.equal(items.length, 1);
+    assert.equal(fx.requests, 1);
+  }
 });

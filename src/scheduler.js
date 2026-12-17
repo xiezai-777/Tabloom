@@ -173,18 +173,19 @@ function scheduler(
 
   function eligible(doc, auto = true) {
     if (blocked?.()) return false;
+    const opt = options();
     const reason = !conn.profile
       ? tr("尚未配置连接")
       : conn.paused
         ? tr("已暂停")
         : !workspace.isTrusted
           ? tr("工作区未受信任")
-          : auto && !config().get("auto")
+          : auto && !opt.auto
             ? tr("已关闭自动补全")
             : doc.uri &&
                 !["file", "untitled", "vscode-remote"].includes(doc.uri.scheme)
               ? tr("不支持此文档类型")
-              : excluded(doc, options())
+              : excluded(doc, opt)
                 ? tr("语言或文件已排除")
                 : "";
     if (reason) triggers.log(tr("跳过：") + reason);

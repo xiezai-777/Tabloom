@@ -259,6 +259,7 @@
   "请求超时 (秒)": "Timeout (s)",
   "光标前字符数": "Prefix characters",
   "光标后字符数": "Suffix characters",
+  "Cursor 和 Windsurf 中，Tabloom 默认仅手动触发。要改用 Tabloom 自动建议，请先关闭编辑器自带的补全，再开启下方的自动补全或选择自动预测模式。": "In Cursor and Windsurf, Tabloom defaults to manual suggestions. To use Tabloom automatically, turn off the editor’s built-in completions first, then enable Automatic completion or choose an automatic next-edit mode.",
   "自动补全": "Automatic completion",
   "流式接收": "Streaming",
   "FIM 项目符号": "FIM project symbols",

@@ -47,6 +47,7 @@ function createConflicts(v, state, active, changed) {
     return {
       found,
       others,
+      nativeCompletion: require("./settings").nativeCompletionHost(v.env),
       linked: choice === true,
       status: !found
         ? tr("未检测到 Copilot")

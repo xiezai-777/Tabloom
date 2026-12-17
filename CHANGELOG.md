@@ -1,3 +1,13 @@
+# Tabloom 1.9.2
+
+- 在 Cursor 和 Windsurf 中，补全和下一处编辑默认由用户手动触发。已明确设置的自动开关保持不变。
+- 在扩展详情页和中英文 README 中添加反馈入口，提供问题报告和功能建议表单，仍可提交空白 issue。
+
+## English
+
+- In Cursor and Windsurf, completions and next edits now default to manual triggers. Explicit user settings still apply.
+- Report a bug or suggest a feature from the extension details page or either README. Blank issues remain available.
+
 # Tabloom 1.9.1
 
 - **下一处编辑**新增省钱、均衡、连续三档。自动预测关闭时仍可手动触发。原先开启自动预测的用户默认使用均衡，需要原有连锁行为可选连续。

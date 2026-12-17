@@ -1,0 +1,39 @@
+name: Bug report / 问题报告
+description: Report unexpected behavior in Tabloom. / 反馈 Tabloom 的异常行为。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿粘贴 API Key 或私有代码，日志请先脱敏。
+
+        Don’t share API keys or private code. Redact sensitive information from logs before posting.
+  - type: textarea
+    attributes:
+      label: 发生了什么？ / What happened?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 期望行为 / Expected behavior
+  - type: input
+    attributes:
+      label: 供应商与模型 / Provider and model
+      placeholder: DeepSeek FIM / deepseek-flash
+  - type: dropdown
+    attributes:
+      label: 协议类型 / Protocol
+      options:
+        - FIM
+        - Chat
+        - Anthropic
+        - Ollama
+  - type: input
+    attributes:
+      label: 编辑器与版本 / Editor and version
+      placeholder: VS Code / Cursor / Windsurf + 版本号 / version
+  - type: input
+    attributes:
+      label: Tabloom 版本 / Tabloom version
+  - type: input
+    attributes:
+      label: 操作系统 / Operating system

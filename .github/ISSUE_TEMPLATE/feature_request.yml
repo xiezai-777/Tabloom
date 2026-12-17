@@ -1,0 +1,14 @@
+name: Feature request / 功能建议
+description: Suggest an improvement to Tabloom. / 提出改进 Tabloom 的建议。
+body:
+  - type: textarea
+    attributes:
+      label: 想解决什么问题？ / What problem would you like to solve?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 现在怎么绕过去的？ / How do you work around it today?
+  - type: textarea
+    attributes:
+      label: 期望的样子 / How would you like it to work?

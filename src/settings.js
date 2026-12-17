@@ -50,7 +50,15 @@ function equalValue(a, b) {
   return false;
 }
 
+function nativeCompletionHost(env) {
+  for (const name of [env?.appName, env?.uriScheme]) {
+    if (/^(cursor|windsurf)\b/i.test(name || "")) return true;
+  }
+  return false;
+}
+
 function settings(v, ws, globalState) {
+  const manualByDefault = nativeCompletionHost(v.env);
   const config = () => ws.getConfiguration("tabloom");
   const props = () =>
     require("../package.json").contributes.configuration.properties;
@@ -109,6 +117,11 @@ function settings(v, ws, globalState) {
           raw[k] = false;
         }
       }
+    }
+    // These editors ship their own Tab suggestions. Never change their settings.
+    if (manualByDefault) {
+      if (!explicit.auto) raw.auto = false;
+      if (!explicit.autoNext) raw.autoNext = false;
     }
     raw.prefix = Math.min(raw.prefix ?? 4000, 4000);
     raw.suffix = Math.min(raw.suffix ?? 1000, 1000);
@@ -306,4 +319,4 @@ function settings(v, ws, globalState) {
   };
 }
 
-module.exports = { settings, SETTING_KEYS };
+module.exports = { settings, SETTING_KEYS, nativeCompletionHost };
