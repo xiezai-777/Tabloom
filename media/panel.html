@@ -67,7 +67,8 @@
 </div>
 
 <div id="starters">
-<small>{{服务商预设}}</small>
+<div class="row"><small>{{服务商预设}}</small><button type="button" id="discover" class="link">{{检测本地服务}}</button></div>
+<small id="localResult" role="status" hidden></small>
 <div class="presetGrid">
 <button type="button" data-protocol="chat" data-mode="fim" data-base="https://api.deepseek.com/beta" data-model="deepseek-flash" data-list="/models"><i data-i="responses"></i><span>DeepSeek FIM<small>deepseek-flash</small></span></button>
 <button type="button" data-protocol="chat" data-mode="fim" data-base="https://api.mistral.ai/v1/fim" data-model="codestral-latest" data-list="/v1/models"><i data-i="responses"></i><span>Codestral<small>codestral-latest</small></span></button>
@@ -75,6 +76,9 @@
 <button type="button" data-protocol="chat"><i data-i="chat"></i><span>{{OpenAI 兼容}}<small>Chat Completions</small></span></button>
 <button type="button" data-protocol="messages"><i data-i="messages"></i><span>Anthropic<small>Messages</small></span></button>
 <button type="button" data-protocol="ollama"><i data-i="ollama"></i><span>{{本地 Ollama}}<small>127.0.0.1:11434</small></span></button>
+<button type="button" data-protocol="chat" data-local="1234"><i data-i="ollama"></i><span>LM Studio<small>127.0.0.1:1234</small></span></button>
+<button type="button" data-protocol="chat" data-local="8080"><i data-i="ollama"></i><span>llama.cpp<small>127.0.0.1:8080</small></span></button>
+<button type="button" data-protocol="chat" data-local="8000"><i data-i="ollama"></i><span>vLLM<small>127.0.0.1:8000</small></span></button>
 </div>
 </div>
 
@@ -104,7 +108,7 @@
 <label class="settingCheck"><input id="exact" type="checkbox"><span>{{使用完整地址}}</span></label>
 <label>{{模型列表路径}}<input id="modelsPath" placeholder="{{默认自动识别}}"></label>
 <label id="compatBox" title="{{Responses 省略 store，Chat 使用 max_tokens}}" class="settingCheck"><input id="compat" type="checkbox"><span>{{兼容模式}}</span></label>
-<label id="fimBox">{{FIM 格式}}<span class="select"><select id="fim"><option value="standard">Completions · prompt / suffix</option><option value="prefix">Chat Completions · prefix / suffix</option></select><i data-i="down"></i></span></label>
+<label id="fimBox">{{FIM 格式}}<span class="select"><select id="fim"><option value="standard">Completions · prompt / suffix</option><option value="prefix">Chat Completions · prefix / suffix</option><option value="infill">llama.cpp · /infill</option><option value="qwen">Qwen Coder · FIM tokens</option></select><i data-i="down"></i></span></label>
 <div class="row"><button type="button" class="link" data-doc="protocols">{{协议与路由说明}}</button></div>
 </div>
 </details>
@@ -113,7 +117,7 @@
 <div class="buttons"><button type="button" class="primary" id="approveAddress"></button><button type="button" id="cancelAddress">{{取消}}</button></div>
 </div>
 <div id="connectionActions" class="buttons">
-<button class="primary" type="submit">{{保存并启用}}</button>
+<button id="saveConnection" class="primary" type="submit">{{保存并启用}}</button>
 <button type="button" id="test" title="{{调用模型，可能计费}}"><i data-i="pulse"></i>{{测试连接}}</button>
 <button type="button" id="use">{{切换供应商}}</button>
 </div>

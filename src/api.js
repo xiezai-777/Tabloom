@@ -94,20 +94,30 @@ function build(p, opt, context) {
           context.language,
         ) + wire;
   }
-  const stop = opt.commentMode || opt.allowBlankLines ? undefined : ["\n\n"];
+  const stop = opt.fimProbe ? [" =", "=", "\n"] :
+    opt.commentMode || opt.allowBlankLines ? undefined : ["\n\n"];
   if (isFim(p, context) && protocol === "chat") {
     const body = {
       model,
-      max_tokens: opt.maxTokens ?? 96,
+      [p.fim === "infill" ? "n_predict" : "max_tokens"]: opt.maxTokens ?? 96,
       temperature: 0,
       stop,
     };
     if (opt.stream) body.stream = true;
-    if (p.fim === "prefix") {
+    if (p.fim === "infill") {
+      Object.assign(body, {
+        input_prefix: wire,
+        input_suffix: context.suffix,
+        prompt: "",
+        stream: !!opt.stream,
+      });
+    } else if (p.fim === "qwen") {
+      body.prompt = `<|fim_prefix|>${wire}<|fim_suffix|>${context.suffix}<|fim_middle|>`;
+    } else if (p.fim === "prefix") {
       body.messages = [{ role: "user", content: "Complete the code." }];
       body.prefix = wire;
     } else body.prompt = wire;
-    body.suffix = context.suffix;
+    if (p.fim !== "qwen" && p.fim !== "infill") body.suffix = context.suffix;
     return {
       headers,
       body: JSON.stringify(body),
@@ -205,6 +215,7 @@ function extract(obj) {
     return (
       choice.delta?.content ?? choice.message?.content ?? choice.text ?? ""
     );
+  if (typeof obj.content === "string") return obj.content;
   const blocks = obj.content || obj.output?.flatMap((x) => x.content || []);
   return (
     obj.output_text ??

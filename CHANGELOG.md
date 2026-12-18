@@ -1,3 +1,13 @@
+# Tabloom 1.10.0
+
+- 新增 LM Studio、llama.cpp 和 vLLM 预设。可按需检测本机默认端口的模型列表。
+- 用内置样例检测后文补全，验证通过后自动选择 FIM。支持 llama.cpp 原生 `/infill` 和 Qwen Coder 标记。
+
+## English
+
+- Added LM Studio, llama.cpp and vLLM presets with on-demand local model discovery.
+- Automatically select FIM after verifying suffix-aware completions with built-in examples. Added native llama.cpp infill and Qwen Coder FIM tokens.
+
 # Tabloom 1.9.2
 
 - 在 Cursor 和 Windsurf 中，补全和下一处编辑默认由用户手动触发。已明确设置的自动开关保持不变。

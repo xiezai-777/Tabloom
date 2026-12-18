@@ -440,3 +440,39 @@ test("economy stops auto requests without changing manual completion, meter labe
   field("balanced").onclick();
   assert.deepEqual({...messages.at(-1).data},{autoNext:true,nextPolicy:"balanced"});
 });
+
+test("local presets auto-select verified FIM, preserve the list and ignore stale results", () => {
+  for (const port of ["1234", "8080", "8000"]) {
+    const { field, context, messages } = panel();
+    field("base").value = field("model").value = "";
+    runInNewContext('applyPreset({protocol:"chat",local:"' + port + '"})', context);
+    const req = messages.at(-1);
+    assert.equal(req.type, "models");
+    assert.equal(req.data.base, "http://127.0.0.1:" + port + "/v1");
+    assert.equal(req.data.auth, "无认证");
+    assert.equal(req.data.compat, true);
+    assert.equal(req.data.mode, "chat");
+    const reply = (data) => context.window.message({ data });
+    reply({ type: "models", seq: req.seq, ids: ["Qwen2.5-Coder"] });
+    const probe = messages.at(-1);
+    assert.equal(probe.type, "detectFim");
+    assert.equal(field("saveConnection").disabled, true);
+    const format = port === "8080" ? "infill" : "qwen";
+    reply({ type: "fimDetected", seq: probe.seq, format });
+    assert.equal(field("mode").value, "fim");
+    assert.equal(field("fim").value, format);
+    assert.equal(field("saveConnection").disabled, false);
+    assert.equal(field("modelChoices").children.length, 1);
+    field("model").value = "other";
+    field("model").onchange();
+    const newer = messages.at(-1);
+    reply({ type: "fimDetected", seq: probe.seq, format });
+    assert.equal(field("mode").value, "chat");
+    reply({ type: "fimDetected", seq: newer.seq, format: false });
+    assert.equal(field("mode").value, "chat");
+    field("mode").onchange();
+    const count = messages.length;
+    field("model").onchange();
+    assert.equal(messages.length, count);
+  }
+});

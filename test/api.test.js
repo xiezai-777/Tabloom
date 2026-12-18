@@ -947,3 +947,82 @@ test("native Tab editors skip automatic HTTP requests but allow manual completio
     assert.equal(fx.requests, 1);
   }
 });
+
+test("local FIM detection verifies both suffixes and routes native, Qwen and standard formats", async (t) => {
+  const { detectFim } = require("../src/local");
+  const { profileOf, publicInfo, nextEditProfile } = require("../src/services");
+  const calls = [];
+  const base = await server(t, async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const b = JSON.parse(raw);
+    calls.push({ path: req.url, b, auth: req.headers.authorization });
+    const suffix = b.input_suffix || b.suffix || b.prompt.split("<|fim_suffix|>")[1] || "";
+    const text = b.model === "ignores" ? "blueRiver" : suffix.match(/log\((\w+)\)/)?.[1];
+    const reply = b.input_prefix ? { content: text } : { choices: [{ text }] };
+    res.end(JSON.stringify(reply));
+  });
+  for (const [model, fimHint, expected] of [
+    ["local", "infill", "infill"], ["Qwen2.5-Coder", "", "qwen"],
+    ["other", "", "standard"], ["ignores", "", false],
+  ]) {
+    calls.length = 0;
+    const d = { model, base: base + "/v1", protocol: "chat", mode: "chat", auth: "无认证", fimHint };
+    const result = await detectFim(d, new AbortController());
+    assert.equal(result, expected);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].auth, undefined);
+    if (!result) continue;
+    const p = profileOf({ ...d, fim: result, mode: "fim" });
+    assert.equal(profileOf(publicInfo(p)).fim, p.fim);
+    assert.equal(p.modelsUrl, base + "/v1/models");
+    assert.equal(nextEditProfile(p).url, base + "/v1/chat/completions");
+    assert.equal(calls[0].path, result === "infill" ? "/infill" : "/v1/completions");
+    if (result === "qwen") {
+      assert.match(calls[0].b.prompt, /^<\|fim_prefix\|>const <\|fim_suffix\|>.*<\|fim_middle\|>$/s);
+      assert.equal(calls[0].b.suffix, undefined);
+    }
+  }
+});
+
+test("llama.cpp /infill streams native content and keeps next edit on the same server", async (t) => {
+  const { profileOf, nextEditProfile } = require("../src/services");
+  let payload;
+  const base = await server(t, async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    payload = JSON.parse(raw);
+    res.setHeader("content-type", "text/event-stream");
+    res.end('data: {"content":"a + "}\n\ndata: {"content":"b"}\n\ndata: {"content":"","stop":true}\n\n');
+  });
+  const p = profileOf({ base, model: "demo", auth: "无认证", protocol: "chat", mode: "fim", fim: "infill" });
+  assert.equal(await complete(p, options, ctx, new AbortController()), "a + b");
+  assert.equal(payload.input_prefix, ctx.prefix);
+  assert.equal(payload.input_suffix, ctx.suffix);
+  assert.equal(payload.n_predict, 128);
+  assert.equal(nextEditProfile(p).url, base + "/v1/chat/completions");
+});
+
+test("FIM probing skips remote addresses, explicit endpoints, cloud tags and cancelled requests", async (t) => {
+  const spy = t.mock.method(global, "fetch", async () => { throw Error("unexpected request"); });
+  const { detectFim } = require("../src/local");
+  const d = { protocol: "chat", model: "demo", auth: "无认证", base: "http://127.0.0.1:1234/v1" };
+  for (const change of [{ base: "https://example.org" }, { addressMode: "exact" }, { model: "abc:cloud" }, { auth: "Bearer" }])
+    assert.equal(await detectFim({ ...d, ...change }, new AbortController()), false);
+  const ctrl = new AbortController();
+  ctrl.abort();
+  assert.equal(await detectFim(d, ctrl), false);
+  assert.equal(spy.mock.callCount(), 0);
+});
+
+test("discovery only reads the four fixed loopback lists without credentials or redirects", async (t) => {
+  const urls = [];
+  t.mock.method(global, "fetch", async (url, opts) => {
+    urls.push([url.href, opts.headers.authorization, opts.redirect]);
+    return Response.json({ data: url.port === "1234" ? [{ id: "demo" }] : [] });
+  });
+  const ports = await require("../src/local").discover(new AbortController().signal);
+  assert.deepEqual(ports, [1234]);
+  assert.deepEqual(urls, ["11434/api/tags", "1234/v1/models", "8080/v1/models", "8000/v1/models"]
+    .map(path => ["http://127.0.0.1:" + path, undefined, "error"]));
+});

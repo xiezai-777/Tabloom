@@ -18,8 +18,8 @@ const data = () => ({
   modelsPath: $("modelsPath").value.trim(),
   fim:
     useFim() &&
-    ($("protocol").value === "chat" && $("fim").value === "prefix"
-      ? "prefix"
+    ($("protocol").value === "chat" && $("fim").value !== "standard"
+      ? $("fim").value
       : true),
   compat: $("compat").checked,
 });
@@ -102,14 +102,35 @@ function closeCheck() {
   $("connectionActions").hidden = false;
 }
 
-function cancel() {
+let autoFim = false, probing = false, nativeFim = false;
+function localBase() {
+  return /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test($("base").value.trim());
+}
+function detectLocalFim() {
+  if (!autoFim || !$("model").value.trim() || $("exact").checked ||
+      $("auth").value !== "无认证") return;
+  if (!localBase() || !$("base").validity.valid) return;
+  cancel(true);
+  $("mode").value = "chat";
+  sync();
+  probing = $("saveConnection").disabled = true;
+  hint(tr("正在用内置样例检测 FIM，不发送项目代码…"));
+  const { base, protocol, model, auth, addressMode } = data();
+  post("detectFim", { base, protocol, model, auth, addressMode,
+    fimHint: nativeFim ? "infill" : "" });
+}
+
+function cancel(keepModels = false) {
+  probing = $("saveConnection").disabled = false;
   closeCheck();
   seq++;
   post("cancel");
   clearTimeout(timer);
-  ids = [];
-  $("modelChoices").replaceChildren();
-  $("modelCount").textContent = "";
+  if (!keepModels) {
+    ids = [];
+    $("modelChoices").replaceChildren();
+    $("modelCount").textContent = "";
+  }
   hint("");
   hide();
   $("fetch").disabled = false;
@@ -150,7 +171,9 @@ function edit(p) {
   $("exact").checked = (p?.addressMode || p?.mode) === "exact";
   $("compat").checked = !!p?.compat;
   $("mode").value = !p || p.mode === "fim" || p.fim ? "fim" : "chat";
-  $("fim").value = p?.fim === "prefix" ? "prefix" : "standard";
+  $("fim").value = typeof p?.fim === "string" ? p.fim : "standard";
+  nativeFim = p?.fim === "infill";
+  autoFim = !!p && localBase() && ["chat", "ollama"].includes(p.protocol);
   preset = undefined;
   $("title").textContent = p ? tr("编辑供应商配置") : tr("新建供应商配置");
   $("key").placeholder = p?.hasKey ? tr("留空沿用") : tr("输入 Key");
@@ -232,6 +255,7 @@ function show(all = false) {
       dirty = true;
       render();
       hide();
+      detectLocalFim();
     };
     box.append(b);
   }
@@ -268,14 +292,22 @@ function applyPreset(d) {
   protocol.onchange();
   $("mode").value = d.mode || "chat";
   if (d.protocol !== "ollama") $("base").value = d.base || "";
+  autoFim = !!d.local || d.protocol === "ollama";
+  nativeFim = d.local === "8080";
+  $("compat").checked = !!d.local;
+  if (d.local) {
+    $("base").value = "http://127.0.0.1:" + d.local + "/v1";
+    $("auth").value = "无认证";
+    if (nativeFim) $("fim").value = "infill";
+  }
   $("model").value = d.model || "";
   $("modelsPath").value = d.list || "";
   preset = JSON.stringify(data());
   dirty = false;
   sync();
-  if (d.protocol === "ollama") fetchList(true);
+  if (autoFim) fetchList(true);
   else queue();
-  $(d.protocol === "ollama" ? "model" : d.base ? "key" : "base").focus();
+  $(autoFim ? "model" : d.base ? "key" : "base").focus();
   return true;
 }
 
@@ -296,7 +328,11 @@ $("approveAddress").onclick = () => {
 
 $("model").onfocus = () => show(true);
 $("model").onclick = () => show(true);
-$("model").oninput = () => show();
+$("model").oninput = () => {
+  if (probing) cancel(true);
+  show();
+};
+$("model").onchange = detectLocalFim;
 $("model").onblur = () =>
   setTimeout(() => {
     if (!$("results").contains?.(document.activeElement)) hide();
@@ -331,6 +367,10 @@ $("connection").oninput = (ev) => {
   $("use").hidden = true;
   $("current").textContent = tr("未保存");
   $("current").classList.add?.("draft");
+  if (autoFim && ["base", "auth", "exact"].includes(ev.target.id)) {
+    $("mode").value = "chat";
+    sync();
+  }
   if (ev.target.id === "base" && $("key").value) $("key").value = "";
   if (
     [
@@ -360,10 +400,13 @@ $("connection").oninput = (ev) => {
 
 $("fast").onchange = sync;
 $("mode").onchange = $("fim").onchange = () => {
+  autoFim = false;
   sync();
   queue();
 };
 $("protocol").onchange = () => {
+  autoFim = false;
+  nativeFim = false;
   const t = $("protocol").value;
   $("mode").value = t === "chat" ? "fim" : "chat";
   $("fim").value = "standard";
@@ -382,7 +425,13 @@ $("protocol").onchange = () => {
   queue();
 };
 
-for (const button of $("starters").querySelectorAll("button")) {
+$("discover").onclick = () => {
+  $("discover").disabled = true;
+  $("localResult").hidden = false;
+  $("localResult").textContent = tr("加载中…");
+  post("discover");
+};
+for (const button of $("starters").querySelectorAll("[data-protocol]")) {
   button.onclick = () => applyPreset(button.dataset);
 }
 $("auth").onchange = () => {
@@ -396,6 +445,7 @@ $("base").onpaste = () => setTimeout(queue, 0);
 $("fetch").onclick = () => fetchList(true);
 $("connection").onsubmit = (e) => {
   e.preventDefault();
+  if (probing) return;
   cancel();
   post("save", data());
 };

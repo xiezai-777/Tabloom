@@ -1,6 +1,6 @@
 # Tabloom
 
-**Press `Tab` to complete code in VS Code with your own API or local Ollama model.**
+**Press `Tab` to complete code in VS Code with your own API or a local model.**
 
 [简体中文](README.zh-CN.md) · [Install from Marketplace](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [Download VSIX](https://github.com/xiezai-777/Tabloom/releases) · [Advanced settings](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md) · [Report an issue](https://github.com/xiezai-777/Tabloom/issues)
 
@@ -32,7 +32,9 @@ Both clips show real responses from DeepSeek’s `deepseek-flash` in VS Code at 
 2. Choose a provider preset, enter your API key if needed, check the endpoint and select **Save and enable**.
 3. Open a code file and pause after typing a few lines. Press `Tab` to accept the gray text or keep typing to cancel the suggestion.
 
-**Which provider should I choose?** If you have a DeepSeek API key, try **DeepSeek FIM** with `deepseek-flash`. Fill-in-the-middle (FIM) uses code on both sides of the cursor, which helps when editing an existing function. To keep code on your machine, select **Ollama** and a model you’ve downloaded. The default local endpoint is `http://127.0.0.1:11434`.
+**Which provider should I choose?** If you have a DeepSeek API key, try **DeepSeek FIM** with `deepseek-flash`. Fill-in-the-middle (FIM) uses code on both sides of the cursor, which helps when editing an existing function.
+
+**Local models** — Start **Ollama**, **LM Studio**, **llama.cpp** or **vLLM**. Select **Detect local servers** to check the default ports, or pick a preset and select a model. On local HTTP connections without authentication, Tabloom tests two built-in examples without sending project code. It selects FIM if both pass and Chat otherwise. You can override the mode before saving. [Local setup](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md#local-servers)
 
 Tabloom also supports Codestral, SiliconFlow, OpenAI-compatible endpoints and Anthropic. Choose **Chat** if your gateway only supports chat models. [See protocols and endpoint examples](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md#protocols--endpoints)
 

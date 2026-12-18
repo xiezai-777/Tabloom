@@ -36,7 +36,10 @@ function urls(input) {
       ),
     );
   let path = u.pathname.replace(/\/+$/, "");
-  if (protocol === "ollama" && mode !== "exact") {
+  const native = fim && protocol === "chat" && input.fim === "infill";
+  if (native && mode !== "exact") {
+    u.pathname = path.replace(/\/(?:v1|infill)$/, "") + "/infill";
+  } else if (protocol === "ollama" && mode !== "exact") {
     u.pathname =
       path.replace(/\/(?:api(?:\/generate)?|v1)$/, "") + "/api/generate";
   } else if (mode !== "exact") {
@@ -66,6 +69,8 @@ function urls(input) {
     u.pathname.startsWith("/beta/")
   )
     list.pathname = "/models";
+  else if (native)
+    list.pathname = u.pathname.replace(/\/infill\/?$/, "") + "/v1/models";
   else if (protocol === "ollama")
     list.pathname = u.pathname.replace(/\/generate\/?$/, "") + "/tags";
   else
@@ -110,7 +115,10 @@ function nextEditProfile(p) {
   if (addressMode(p) === "exact") {
     if (p.fim !== "prefix")
       throw Error(tr("下一处编辑需要 Chat 端点，请切换 Chat 模式"));
-  } else chat.url = urls(chat).url;
+  } else {
+    if (p.fim === "infill") chat.base = p.url.replace(/\/infill$/, "/v1");
+    chat.url = urls(chat).url;
+  }
   return chat;
 }
 
@@ -150,7 +158,7 @@ function profileOf(data, prev) {
     modelsUrl,
     auth,
     key,
-    fim: isFim(data) && (data.fim === "prefix" ? "prefix" : true),
+    fim: isFim(data) && (["prefix", "infill", "qwen"].includes(data.fim) ? data.fim : true),
     compat: !!data.compat,
   };
 }

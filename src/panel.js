@@ -32,7 +32,7 @@ const WEBVIEW_SCRIPTS = [
 ];
 
 function dashboard(api) {
-  let page, fetching, speed;
+  let page, fetching, speed, discovery;
   function update(reason = "update") {
     if (!page) return;
     const { profiles = [], active = null } = api.state();
@@ -87,6 +87,7 @@ function dashboard(api) {
     page.onDidDispose(() => {
       page = undefined;
       speed?.abort();
+      discovery?.abort();
       fetching?.abort();
     });
     page.webview.onDidReceiveMessage(async (msg) => {
@@ -168,6 +169,25 @@ function dashboard(api) {
             await api.prefs(msg.data);
             update();
             return send("notice", { text: tr("已保存") });
+          case "discover": {
+            discovery?.abort();
+            const ctrl = (discovery = new AbortController());
+            const ports = await require("./local").discover(ctrl.signal);
+            if (!ctrl.signal.aborted) send("discovered", { ports });
+            return;
+          }
+          case "detectFim": {
+            fetching?.abort();
+            const ctrl = (fetching = new AbortController());
+            const limit = setTimeout(() => ctrl.abort(), 15000);
+            try {
+              const format = await require("./local").detectFim(msg.data, ctrl);
+              if (fetching === ctrl) send("fimDetected", { format });
+            } finally {
+              clearTimeout(limit);
+            }
+            return;
+          }
           case "cancel":
             pending = undefined;
             return fetching?.abort();

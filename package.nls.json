@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · Custom Code Completion",
-  "summary": "Bring your API or local Ollama. Stream inline code, preview related edits and track model requests and estimated cost.",
+  "summary": "Use your own API or a local model. Stream inline code, preview related edits and track model requests and estimated cost.",
   "tabloom.setup": "Tabloom: Quick Setup",
   "tabloom.projectSymbols": "Tabloom: Manage Project Authorization",
   "tabloom.menu": "Tabloom: Completion Menu",

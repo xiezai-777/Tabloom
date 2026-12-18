@@ -62,6 +62,23 @@ function render() {
 
 let initialized = false;
 window.addEventListener("message", ({ data: m }) => {
+  if (m.type === "discovered") {
+    $("discover").disabled = false;
+    $("localResult").textContent = m.ports.length
+      ? tr("可用模型端口：") + m.ports.join(", ")
+      : tr("默认端口未返回模型，可手动填写地址。");
+    return;
+  }
+  if (m.type === "fimDetected" || m.source === "detectFim") {
+    if (m.seq !== seq || !probing) return;
+    probing = $("saveConnection").disabled = false;
+    $("mode").value = m.format ? "fim" : "chat";
+    $("fim").value = m.format || "standard";
+    if (!dirty) preset = JSON.stringify(data());
+    sync();
+    hint(m.format ? tr("已验证后文补全，已选择 FIM。") : tr("未验证 FIM，已选择 Chat。可手动切换。"));
+    return;
+  }
   if (m.type === "connected") {
     $("readyBanner").hidden = false;
     connToggledByUser = true;
@@ -167,12 +184,14 @@ window.addEventListener("message", ({ data: m }) => {
     if ($("protocol").value === "ollama" && !ids.length)
       hint(localHelp(), true);
     if (
-      $("protocol").value === "ollama" &&
+      autoFim &&
       !id &&
       !$("model").value &&
       ids.length === 1
-    )
+    ) {
       $("model").value = ids[0];
+      detectLocalFim();
+    }
     if (document.activeElement === $("model")) show();
   } else if (m.type === "error" && m.source === "models") {
     if (m.seq !== seq) return;

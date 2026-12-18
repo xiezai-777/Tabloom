@@ -1,6 +1,6 @@
 # Tabloom
 
-**用自己的 API 或本机 Ollama，在 VS Code 里按 `Tab` 补全代码。**
+**用自己的 API 或本地模型，在 VS Code 里按 `Tab` 补全代码。**
 
 [English](README.md) · [安装扩展](https://marketplace.visualstudio.com/items?itemName=xieshzai233.tabloom) · [下载 VSIX](https://github.com/xiezai-777/Tabloom/releases) · [高级设置](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md) · [反馈问题](https://github.com/xiezai-777/Tabloom/issues)
 
@@ -32,7 +32,9 @@
 2. 选择供应商预设，按需填写 API Key，核对请求地址，点击**保存并启用**。
 3. 回到代码文件，输入几行代码后稍作停顿。看到灰字就按 `Tab`，继续输入则会取消旧建议。
 
-**不知道选哪个连接？** 如果你已经有 DeepSeek API Key，可以先用 **DeepSeek FIM** 和 `deepseek-flash`。FIM 会参考光标前后的代码，适合在已有函数中间补写。如果想让代码留在本机，选择 **Ollama** 和已下载的本地模型即可，默认地址为 `http://127.0.0.1:11434`。
+**不知道选哪个连接？** 如果你已经有 DeepSeek API Key，可以先用 **DeepSeek FIM** 和 `deepseek-flash`。FIM 会参考光标前后的代码，适合在已有函数中间补写。
+
+**本地模型**：启动 **Ollama、LM Studio、llama.cpp 或 vLLM**，点击「检测本地服务」查看可用的默认端口，也可以直接选择预设和模型。对于免认证的本机 HTTP 连接，Tabloom 会用两段内置样例检测 FIM，不发送项目代码。两次都通过就切换到 FIM，否则选择 Chat。保存前可以手动调整。[本地配置说明](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md#local-servers)
 
 也支持 Codestral、硅基流动、OpenAI 兼容接口和 Anthropic。只提供对话接口的网关可选 **Chat**。[查看协议和地址示例](https://github.com/xiezai-777/Tabloom/blob/main/docs/advanced.md#protocols--endpoints)
 

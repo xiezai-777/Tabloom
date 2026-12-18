@@ -4,6 +4,19 @@
 
 ---
 
+## Local servers
+
+| 服务 / Server | 本机地址 / Loopback base | FIM |
+| --- | --- | --- |
+| Ollama | `http://127.0.0.1:11434` | `/api/generate` |
+| LM Studio | `http://127.0.0.1:1234/v1` | `/v1/completions` |
+| llama.cpp | `http://127.0.0.1:8080/v1` | `/infill` |
+| vLLM | `http://127.0.0.1:8000/v1` | `/v1/completions` |
+
+「检测本地服务」只读取上表四个端口的模型列表，不扫描局域网。端口可自定义。选择本地预设后，选定模型（包括唯一模型自动选中）可能会加载模型。Tabloom 用相同前文、不同后文验证补全，识别 Qwen Coder 时会尝试专用标记。检测最多等待 15 秒。冷启动或样例不匹配可能导致误判，可手动切换模式和「连接高级选项 → FIM 格式」。带密钥、完整端点或远程服务请手动设置。下一处编辑需要同一服务支持对话生成。
+
+**Detect local servers** only reads model lists on the four loopback ports above. You can edit the port. Choosing a model in a local preset (including a single auto-selected model) may load it. Tabloom checks two different suffixes with the same prefix and tries FIM tokens for recognized Qwen Coder names. The check stops after 15 seconds. Cold starts or unexpected output can cause false negatives. Override the mode and FIM format under advanced connection options if needed. Set these manually for authenticated servers, exact URLs and remote endpoints. Next edits require chat generation on the same server.
+
 ## Protocols & Endpoints
 
 ### 协议与端点兼容（中文）

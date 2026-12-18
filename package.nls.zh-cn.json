@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · 自定义代码补全",
-  "summary": "用自己的 API 或本机 Ollama 补全代码。按 Tab 接受灰字、预览下一处修改，随时查看请求量和估算费用。",
+  "summary": "用自己的 API 或本地模型 补全代码。按 Tab 接受灰字、预览下一处修改，随时查看请求量和估算费用。",
   "tabloom.setup": "Tabloom: 快速配置单个连接 (Setup)",
   "tabloom.projectSymbols": "Tabloom: 管理项目授权",
   "tabloom.menu": "Tabloom: 补全菜单 (Menu)",

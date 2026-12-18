@@ -1,6 +1,6 @@
 {
   "title": "Tabloom · 自訂程式碼補全",
-  "summary": "用自己的 API 或本機 Ollama 補全程式碼。按 Tab 接受建議、預覽下一處修改，隨時查看請求量與估算費用。",
+  "summary": "用自己的 API 或本機模型 補全程式碼。按 Tab 接受建議、預覽下一處修改，隨時查看請求量與估算費用。",
   "tabloom.setup": "Tabloom: 快速設定單一連線 (Setup)",
   "tabloom.projectSymbols": "Tabloom: 管理專案授權",
   "tabloom.menu": "Tabloom: 補全選單 (Menu)",

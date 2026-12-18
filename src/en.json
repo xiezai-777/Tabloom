@@ -1,4 +1,10 @@
 {
+  "检测本地服务": "Detect local servers",
+  "正在用内置样例检测 FIM，不发送项目代码…": "Checking FIM with built-in samples. No project code is sent…",
+  "可用模型端口：": "Model lists found on ports: ",
+  "默认端口未返回模型，可手动填写地址。": "No models found on the default ports. Enter the server address manually.",
+  "已验证后文补全，已选择 FIM。": "Suffix-aware completion verified. FIM selected.",
+  "未验证 FIM，已选择 Chat。可手动切换。": "FIM could not be verified. Chat selected. You can switch manually.",
   "请使用 HTTPS 或本机 HTTP 地址，不要包含用户名、密码或锚点": "Use HTTPS or local HTTP. Remove usernames, passwords and URL fragments.",
   "供应商返回错误，请检查模型、额度及推理设置": "Provider error. Check the model, quota and reasoning settings.",
   "检查模型、推理参数和 token 字段": "Check model, reasoning and token parameters",
